@@ -65,6 +65,7 @@ export interface UpdaterState {
   // download-page fallback. Resolved in main where process.platform/arch are
   // authoritative (the renderer can't reliably tell Apple Silicon from Intel).
   downloadUrl: string
+  manualUpdatesOnly?: boolean
   // Set when we handed a version to the installer and came back up still on the
   // old one — the in-app update silently did nothing. The renderer turns this
   // into a "download it manually" prompt instead of letting the user retry a
@@ -231,6 +232,7 @@ async function startDownload(reason: string, restoringCache = false): Promise<vo
  * user changes it, so the renderer never has to ask a second source.
  */
 export function refreshUpdatePreference(): void {
+  if (_state.manualUpdatesOnly) return
   const autoDownload = _isAutoUpdateEnabled()
   if (_state.autoDownload === autoDownload) return
   emit({ autoDownload })
@@ -513,6 +515,7 @@ export function setupAutoUpdater(opts: {
   resumeAfterFailedInstall?: () => Promise<void>
   /** Persisted `updateFeedUrl` — blank means use the packaged origin. */
   feedUrlOverride?: unknown
+  manualReleasesUrl?: string
 }): void {
   _getWindow = opts.getWindow
   _log = opts.log
@@ -522,6 +525,13 @@ export function setupAutoUpdater(opts: {
   if (opts.resumeAfterFailedInstall)
     _resumeAfterFailedInstall = opts.resumeAfterFailedInstall
   _state.currentVersion = app.getVersion()
+  if (opts.manualReleasesUrl) {
+    _state.manualUpdatesOnly = true
+    _state.downloadUrl = opts.manualReleasesUrl
+    _state.autoDownload = false
+    registerIpc()
+    return
+  }
   _state.autoDownload = _isAutoUpdateEnabled()
 
   // Unpackaged builds get the SAME update flow as a release: electron-updater

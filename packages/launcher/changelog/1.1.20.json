@@ -6,6 +6,11 @@
       "type": "feature",
       "title": { "en": "Sign in to a self-hosted workspace with Keycloak", "zh": "使用 Keycloak 登录自托管工作区" },
       "description": { "en": "Select Keycloak / OIDC in Network settings. Sign in in your browser and confirm to open your workspace in the desktop app.", "zh": "在网络设置中选择 Keycloak / OIDC。在浏览器中完成登录并确认后，即可返回桌面工作区。" }
+    },
+    {
+      "type": "feature",
+      "title": { "en": "Install OpenAgents SSO alongside OpenAgents", "zh": "可与 OpenAgents 并行安装 OpenAgents SSO" },
+      "description": { "en": "The SSO edition keeps its own desktop account and settings, defaults to OIDC, and links to its GitHub releases for manual updates.", "zh": "SSO 发行版独立保存桌面账号和设置，默认使用 OIDC，可从其 GitHub Releases 下载更新。" }
     }
   ]
 }

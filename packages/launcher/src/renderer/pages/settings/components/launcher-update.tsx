@@ -52,6 +52,23 @@ export function LauncherUpdate({
   const latest = state?.latestVersion ? `v${state.latestVersion}` : null
   const percent = Math.round(state?.percent ?? 0)
 
+  if (state?.manualUpdatesOnly) {
+    return (
+      <Panel
+        tone="neutral"
+        icon={<Download className="size-5" />}
+        title={t("settings.updates.currentVersion", { version: currentVersion })}
+        subtitle={t("settings.updates.manualReleases")}
+        action={
+          <Button size="sm" variant="outline" onClick={() => window.api.openExternal(state.downloadUrl)}>
+            {t("settings.updates.downloadPage")}
+            <ExternalLink data-icon="inline-end" />
+          </Button>
+        }
+      />
+    )
+  }
+
   // We handed this version to the installer at least twice and came back up on
   // the old build both times — on Windows that is almost always a profile path
   // the NSIS handoff can't represent. Offering "Restart & install" again would
@@ -189,7 +206,7 @@ export function LauncherUpdate({
             : t("settings.updates.actionCheck")}
         </Button>
       }
-      link={<ReleaseNotesLink />}
+      link={state ? <ReleaseNotesLink /> : null}
     />
   )
 }

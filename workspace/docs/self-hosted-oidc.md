@@ -47,7 +47,11 @@ The override publishes the web app on loopback port 13001 and the API on loopbac
 
 ## Sign in from the desktop launcher
 
+Download **OpenAgents SSO** for your operating system and CPU from the [fork's releases](https://github.com/QinchengZhang/openagents/releases). This distribution uses a dedicated launcher profile, defaults to Keycloak / OIDC sign-in and includes the desktop Workspace bundle. Install subsequent desktop versions from the same releases page.
+
 Build the launcher from this branch. From `packages/launcher`, run `npm ci` and `npm run build` after installing the dependencies in `workspace/frontend`. The build includes the Workspace view that runs inside Electron.
+
+To produce the SSO installers locally after the build, run `npm run package:sso -- --mac dmg --x64` (or `--arm64`) on macOS, `npm run package:sso -- --win nsis --x64` on Windows, or `npm run package:sso -- --linux deb --x64` on Linux.
 
 In **Settings → Network**, set **Workspace backend URL** to the Workspace API origin, set **Workspace website URL** to the public web origin and select **Keycloak / OIDC** for **Workspace sign-in**. For a shared deployment, use the corresponding HTTPS origins. Administrators can also supply the defaults below for a new launcher profile. These example values point at the local preview.
 

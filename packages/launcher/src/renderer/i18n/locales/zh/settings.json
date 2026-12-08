@@ -289,6 +289,7 @@
     "coreBannerUpdating": "正在将 $t(settings.runtime.coreLibrary) 更新到 {{version}}…",
     "coreUpdated": "$t(settings.runtime.coreLibrary) 已更新到 v{{version}}，agent 已重启",
     "coreUpdateFailed": "$t(settings.runtime.coreLibrary) 更新失败：{{error}}",
+    "manualReleases": "可从 OpenAgents SSO 仓库下载新版本。",
     "downloadPage": "下载页面",
     "currentVersion": "当前版本 {{version}}",
     "checking": "正在检查更新…",

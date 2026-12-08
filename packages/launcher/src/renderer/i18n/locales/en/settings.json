@@ -289,6 +289,7 @@
     "coreBannerUpdating": "Updating $t(settings.runtime.coreLibrary) to {{version}}…",
     "coreUpdated": "$t(settings.runtime.coreLibrary) updated to v{{version}}. Your agents restarted on it.",
     "coreUpdateFailed": "Couldn't update $t(settings.runtime.coreLibrary): {{error}}",
+    "manualReleases": "Download releases from the OpenAgents SSO repository.",
     "downloadPage": "Download page",
     "currentVersion": "Current version {{version}}",
     "checking": "Checking for updates…",

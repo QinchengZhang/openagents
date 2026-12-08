@@ -46,17 +46,19 @@ export function UpdatesSection({
         onInstall={installUpdate}
       />
 
-      <SettingsCard title={t("settings.updates.settingsGroup")}>
-        <Row
-          label={t("settings.updates.autoUpdate")}
-          desc={t("settings.updates.autoUpdateDesc")}
-        >
-          <Switch
-            checked={values.autoUpdate}
-            onCheckedChange={(v) => update("autoUpdate", v)}
-          />
-        </Row>
-      </SettingsCard>
+      {updater && !updater.manualUpdatesOnly && (
+        <SettingsCard title={t("settings.updates.settingsGroup")}>
+          <Row
+            label={t("settings.updates.autoUpdate")}
+            desc={t("settings.updates.autoUpdateDesc")}
+          >
+            <Switch
+              checked={values.autoUpdate}
+              onCheckedChange={(v) => update("autoUpdate", v)}
+            />
+          </Row>
+        </SettingsCard>
+      )}
 
       <SettingsCard title={t("settings.updates.versionGroup")}>
         <InfoRow
@@ -64,15 +66,17 @@ export function UpdatesSection({
           value={launcherVersion}
           mono
         />
-        <InfoRow
-          label={t("settings.updates.latestVersion")}
-          value={
-            updater?.latestVersion
-              ? `v${updater.latestVersion}`
-              : t("settings.runtime.unableToCheck")
-          }
-          mono
-        />
+        {updater && !updater.manualUpdatesOnly && (
+          <InfoRow
+            label={t("settings.updates.latestVersion")}
+            value={
+              updater?.latestVersion
+                ? `v${updater.latestVersion}`
+                : t("settings.runtime.unableToCheck")
+            }
+            mono
+          />
+        )}
         {/* The same notes the app shows once after an update, kept reachable
             afterwards — the dialog is easy to dismiss before reading it. */}
         <Row

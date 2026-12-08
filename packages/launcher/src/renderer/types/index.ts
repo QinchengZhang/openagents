@@ -452,6 +452,7 @@ export interface UpdaterState {
   error: string | null
   supported: boolean
   downloadUrl: string
+  manualUpdatesOnly?: boolean
   /**
    * Version that was downloaded and handed to the installer but never actually
    * replaced the app (repeatedly). Set on the launch that detects the failure

@@ -170,18 +170,29 @@ function execFileAsync(
 }
 
 
-// The app was renamed from "OpenAgents Launcher" to "OpenAgents". Electron
-// derives userData from this name, so the old profile has to be moved across
-// BEFORE the name is set and before anything reads a path from it.
-{
+// The optional marker is written into the packaged manifest by the SSO build.
+const ssoReleasesUrl: string | undefined = app.isPackaged
+  ? JSON.parse(fs.readFileSync(path.join(app.getAppPath(), "package.json"), "utf8")).openagentsSsoReleasesUrl
+  : undefined
+
+if (ssoReleasesUrl) {
+  // Electron reads productName from the same packaged manifest. Select its
+  // profile before the single-instance lock or any stores/windows are opened.
+  if (!app.commandLine.hasSwitch("user-data-dir")) {
+    const profile = path.join(app.getPath("appData"), app.getName())
+    fs.mkdirSync(profile, { recursive: true })
+    app.setPath("userData", profile)
+  }
+} else {
+  // Migrate only the standard edition's historical profile.
   const result = migrateLegacyUserData(
     app.getPath("appData"),
     "OpenAgents Launcher",
     "OpenAgents",
   )
   if (result !== "skipped") slog(`userData migration: ${result}`)
+  app.setName("OpenAgents")
 }
-app.setName("OpenAgents")
 
 // Before anything can spawn: a GUI process inherits a shell-less PATH, and the
 // core's installer builds its child env from ours. Without this, an agent whose
@@ -266,7 +277,7 @@ const HAS_RUN_BEFORE = ((): boolean => {
 const store = new Store({
   workspaceEndpoint: process.env.OPENAGENTS_WORKSPACE_API_BASE,
   workspaceWebUrl: process.env.OPENAGENTS_WORKSPACE_WEB_BASE,
-  workspaceAuthMode: process.env.OPENAGENTS_WORKSPACE_AUTH_MODE === "oidc" ? "oidc" : "cloud",
+  workspaceAuthMode: process.env.OPENAGENTS_WORKSPACE_AUTH_MODE ?? (ssoReleasesUrl ? "oidc" : "cloud"),
 })
 
 // Notification prefs live in settings.json like every other preference, so they
@@ -2804,13 +2815,15 @@ if (!gotLock) {
 app.whenReady().then(async () => {
   // Which Workspace bundle to serve — a verified download newer than the one
   // that shipped, or that one — decided before the first page asks for it.
-  workspaceBundles = createWorkspaceBundleUpdater({
-    endpoint: () => normalizeWorkspaceEndpoint(store.get("workspaceEndpoint")),
-    autoUpdate: () => store.get("autoUpdate") !== false,
-  })
+  if (!ssoReleasesUrl) {
+    workspaceBundles = createWorkspaceBundleUpdater({
+      endpoint: () => normalizeWorkspaceEndpoint(store.get("workspaceEndpoint")),
+      autoUpdate: () => store.get("autoUpdate") !== false,
+    })
+  }
   // The bundled workspace app, served off disk over that scheme.
   serveWorkspaceBundle()
-  workspaceBundles.start()
+  workspaceBundles?.start()
   // Local control server (--control-port=N / OPENAGENTS_CONTROL_PORT): a
   // curl-able status/driving surface for remote tests and diagnostics. Started
   // FIRST, before the first-run bootstrap (portable Node download can take
@@ -2948,6 +2961,7 @@ app.whenReady().then(async () => {
 
   setupIPC()
   setupAutoUpdater({
+    manualReleasesUrl: ssoReleasesUrl,
     getWindow: () => mainWindow,
     log: slog,
     // "Automatic updates" ON = background checks auto-download. OFF = still
@@ -3325,6 +3339,11 @@ app.whenReady().then(async () => {
   setInterval(() => checkCoreUpdate().catch(() => {}), FOUR_HOURS)
   setTimeout(() => checkCoreUpdate().catch(() => {}), 30000)
 
+  setTimeout(() => refreshAgentUpdates(), 45000)
+  setInterval(() => refreshAgentUpdates(), ONE_HOUR)
+
+  if (ssoReleasesUrl) return
+
   // Launcher self-update: check shortly after launch and every half hour
   // thereafter. Surfaces a banner in the renderer; whether the download starts
   // by itself depends on the "Automatic updates" setting, which
@@ -3375,9 +3394,6 @@ app.whenReady().then(async () => {
   // they look, not up to half an hour later. Throttled to at most once per 10 min.
   const onWindowForeground = (): void => launcherUpdateCheck(10 * 60 * 1000)
   app.on("browser-window-focus", onWindowForeground)
-
-  setTimeout(() => refreshAgentUpdates(), 45000)
-  setInterval(() => refreshAgentUpdates(), ONE_HOUR)
 }).catch(reportStartupError)
 
 app.on("window-all-closed", () => {
