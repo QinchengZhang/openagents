@@ -19,5 +19,13 @@ module.exports = {
   },
   publish: null,
   mac: { ...build.mac, identity: "-", notarize: false },
+  deb: {
+    ...build.deb,
+    depends: [
+      "libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6",
+      "xdg-utils", "libatspi2.0-0", "libuuid1", "libsecret-1-0",
+      "libasound2t64 | libasound2",
+    ],
+  },
   portable: { ...build.portable, artifactName: artifactName + "-portable.${ext}" },
 }
