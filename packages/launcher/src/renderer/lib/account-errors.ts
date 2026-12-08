@@ -8,6 +8,10 @@ import type { TFunction } from "i18next"
  * files, not in the main process, which has no i18n.
  */
 const CODES: Record<string, string> = {
+  SIGN_IN_OIDC_CONFIG: "account.error.oidcConfig",
+  SIGN_IN_BROWSER_ONLY: "account.error.browserOnly",
+  SIGN_IN_CANCELLED: "account.error.canceled",
+  SIGN_IN_OIDC_UNAVAILABLE: "account.error.oidcUnavailable",
   SIGN_IN_TIMED_OUT: "account.error.timeout",
   SIGN_IN_UNREACHABLE: "account.error.unreachable",
   SIGN_IN_EMPTY_HANDOFF: "account.error.empty",

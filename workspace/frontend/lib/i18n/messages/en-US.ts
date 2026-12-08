@@ -1953,6 +1953,11 @@ export const messages = {
 
   /** Sign-in gate on the home page, the login callback and the desktop sign-in landing. */
   oidc: {
+    desktopSignIn: 'Sign in with SSO and return to desktop',
+    desktopSignInBody: 'After you sign in, the application on this computer will have access to your workspaces. Continue if you just started sign-in in OpenAgents Launcher.',
+    desktopTitle: 'Sign in to OpenAgents Launcher?',
+    desktopBody: 'The application on this computer will have access to your workspaces as {account}. Continue if you just started sign-in in OpenAgents Launcher.',
+    desktopAllow: 'Sign in to desktop',
     signIn: 'Sign in with SSO',
     claimWorkspace: 'Claim an existing workspace',
     claimAs: 'Enter the workspace token to make {email} its owner.',

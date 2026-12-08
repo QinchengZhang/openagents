@@ -1,0 +1,11 @@
+{
+  "version": "1.1.20",
+  "date": "2026-12-08",
+  "entries": [
+    {
+      "type": "feature",
+      "title": { "en": "Sign in to a self-hosted workspace with Keycloak", "zh": "使用 Keycloak 登录自托管工作区" },
+      "description": { "en": "Select Keycloak / OIDC in Network settings. Sign in in your browser and confirm to open your workspace in the desktop app.", "zh": "在网络设置中选择 Keycloak / OIDC。在浏览器中完成登录并确认后，即可返回桌面工作区。" }
+    }
+  ]
+}

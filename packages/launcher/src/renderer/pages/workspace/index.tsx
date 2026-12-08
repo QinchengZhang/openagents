@@ -20,6 +20,7 @@ export default function WorkspacePage(_props: {
 }): React.JSX.Element {
   const { t } = useTranslation()
   const account = useAccountStore((s) => s.account)
+  const oidc = useAccountStore((s) => s.oidc)
   const authMode = useAccountStore((s) => s.authMode)
   const targetSignal = useAccountStore((s) => s.workspaceTargetSignal)
   const hostRef = React.useRef<HTMLDivElement>(null)
@@ -67,7 +68,7 @@ export default function WorkspacePage(_props: {
     }
   }, [account?.email, modalOpen, attempt, targetSignal])
 
-  if (!account) return authMode === "welcome" ? <WelcomePage /> : <WorkspaceSignIn />
+  if (!account) return oidc || authMode === "welcome" ? <WelcomePage /> : <WorkspaceSignIn />
   return <div ref={hostRef} className="relative h-full min-h-0">
     <div className="flex h-full flex-col items-center justify-center gap-3">
       {error === "missing" ? (

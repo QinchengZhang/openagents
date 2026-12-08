@@ -28,6 +28,7 @@
 export interface DesktopHandoff {
   port: number;
   state: string;
+  protocol?: 'oidc-v1';
 }
 
 /** Where the launcher sends people to start a browser sign-in. */
@@ -90,42 +91,74 @@ export function isDesktopReturn(returnTo: string | null): boolean {
   }
 }
 
-interface ForwardPayload {
-  state: string;
-  session?: { token: string; email: string; displayName: string | null; expiresAt: number };
-  error?: string;
+const OIDC_HANDOFF = 'oa_oidc_desktop_handoff';
+const HANDOFF_TTL = 5 * 60 * 1000;
+
+function validOidcHandoff(request: DesktopHandoff): boolean {
+  return Number.isInteger(request.port) && request.port >= MIN_PORT && request.port <= MAX_PORT
+    && typeof request.state === 'string' && /^[A-Za-z0-9_-]{32}$/.test(request.state)
+    && (request.protocol === undefined || request.protocol === 'oidc-v1');
 }
 
-/**
- * Hand the session to the launcher's loopback listener.
- *
- * A cross-origin POST it can read (the listener answers with our origin in
- * Access-Control-Allow-Origin, and grants the private-network access Chrome
- * requires of a public page reaching 127.0.0.1). Where the browser refuses that
- * outright, fall back to navigating to the same endpoint with the payload in
- * the query — a sign-in that completes beats one that is tidy.
- */
-export async function forwardToDesktop(
-  handoff: DesktopHandoff,
-  payload: Omit<ForwardPayload, 'state'>,
-): Promise<void> {
-  const url = `http://127.0.0.1:${handoff.port}/desktop-auth`;
+/** Capture only the launcher's parameters. The browser keeps this state separate
+ * from the OIDC state so neither the IdP nor the login URL receives it. */
+export function startDesktopHandoff(search: string): DesktopHandoff | null {
+  clearDesktopHandoff();
+  const params = new URLSearchParams(search);
+  if (params.getAll('port').length !== 1 || params.getAll('state').length !== 1 ||
+      !/^[0-9]{4,5}$/.test(params.get('port') || '')) return null;
+  const protocol = params.get('protocol');
+  if (params.getAll('protocol').length > 1 || (protocol !== null && protocol !== 'oidc-v1')) return null;
+  const request = parseDesktopHandoff(search);
+  if (!request || !validOidcHandoff(request)) return null;
+  if (protocol) request.protocol = 'oidc-v1';
+  sessionStorage.setItem(OIDC_HANDOFF, JSON.stringify({ ...request, expires: Date.now() + HANDOFF_TTL }));
+  return request;
+}
+
+export function pendingDesktopHandoff(): DesktopHandoff | null {
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ state: handoff.state, ...payload }),
-    });
-    if (!res.ok) throw new Error(`Launcher refused the sign-in (${res.status})`);
-  } catch {
-    const query = new URLSearchParams({ state: handoff.state });
-    if (payload.session) {
-      query.set('session_token', payload.session.token);
-      query.set('email', payload.session.email);
-      if (payload.session.displayName) query.set('display_name', payload.session.displayName);
-      query.set('expires_at', String(payload.session.expiresAt));
+    const data = JSON.parse(sessionStorage.getItem(OIDC_HANDOFF) || 'null');
+    if (data && validOidcHandoff(data) && data.expires > Date.now() && data.expires <= Date.now() + HANDOFF_TTL) {
+      return { port: data.port, state: data.state, protocol: data.protocol };
     }
-    if (payload.error) query.set('error', payload.error);
-    window.location.replace(`${url}?${query.toString()}`);
+  } catch { /* storage is unavailable or stale */ }
+  return null;
+}
+
+export function sameDesktopHandoff(first?: DesktopHandoff | null, second?: DesktopHandoff | null): boolean {
+  return !!first && !!second && first.port === second.port && first.state === second.state && first.protocol === second.protocol;
+}
+
+export function clearDesktopHandoff() {
+  sessionStorage.removeItem(OIDC_HANDOFF);
+}
+
+interface ForwardPayload {
+  session: { token: string; email: string; displayName: string | null; expiresAt: number };
+}
+
+/** Only hand credentials to the loopback listener. A failed POST must never
+ * turn into a navigation carrying the workspace token or follow a redirect. */
+export async function forwardToDesktop(
+  handoff: DesktopHandoff, payload: ForwardPayload, stillCurrent?: () => boolean,
+): Promise<void> {
+  if (!Number.isInteger(handoff.port) || handoff.port < MIN_PORT || handoff.port > MAX_PORT || !handoff.state) {
+    throw new Error('Invalid desktop sign-in request');
   }
+  const url = `http://127.0.0.1:${handoff.port}/desktop-auth`;
+  const options: RequestInit = {
+    mode: 'cors', cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+    signal: AbortSignal.timeout(10_000),
+  };
+  if (handoff.protocol === 'oidc-v1') {
+    const challenge = await fetch(url + '/challenge', options);
+    if (!challenge.ok || (await challenge.json()).state !== handoff.state) throw new Error('Desktop sign-in request changed');
+  }
+  if (stillCurrent && !stillCurrent()) throw new Error('The account changed during desktop sign-in');
+  const response = await fetch(url, {
+    ...options, method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ state: handoff.state, session: payload.session }),
+  });
+  if (!response.ok || (await response.json()).ok !== true) throw new Error('Launcher refused sign-in');
 }

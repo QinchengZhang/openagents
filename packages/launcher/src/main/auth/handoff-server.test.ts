@@ -100,3 +100,19 @@ describe("startHandoffServer", () => {
     await expect(post(handoff, { state: handoff.state, ct: "two" })).rejects.toThrow()
   })
 })
+
+it("requires the workspace origin, OIDC launch challenge and JSON POST", async () => {
+  const handoff = (open = await startHandoffServer(ORIGIN, true))
+  const url = `http://127.0.0.1:${handoff.port}/desktop-auth`
+  const challenge = url + "/challenge"
+  const headers = { Origin: ORIGIN, "Content-Type": "application/json" }
+  const session = { token: "jwt", email: "a@oidc.invalid", expiresAt: 4102444800 }
+  const req = { method: "POST", headers, body: JSON.stringify({ state: handoff.state, session }) }
+  expect((await fetch(challenge, { headers: { Origin: "https://other.example" } })).status).toBe(403)
+  expect((await fetch(url, req)).status).toBe(400)
+  expect(await (await fetch(challenge, { headers })).json()).toEqual({ state: handoff.state })
+  expect((await fetch(url + "?state=" + handoff.state, { headers })).status).toBe(400)
+  expect((await fetch(url, { ...req, headers: { ...headers, "Content-Type": "text/plain" } })).status).toBe(400)
+  expect(await (await fetch(url, req)).json()).toEqual({ ok: true })
+  expect(await handoff.result).toMatchObject({ session })
+})

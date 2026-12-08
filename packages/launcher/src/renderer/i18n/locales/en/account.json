@@ -12,6 +12,10 @@
   },
   "menuLabel": "Account",
   "error": {
+    "oidcConfig": "Set the workspace API and website addresses in Settings → Network. Use HTTPS or a loopback address.",
+    "browserOnly": "Continue in the browser to sign in to this workspace.",
+    "canceled": "Browser sign-in was canceled.",
+    "oidcUnavailable": "This workspace website does not support desktop sign-in.",
     "timeout": "The sign-in was not completed in time. Try again.",
     "unreachable": "Could not reach the sign-in service. Check your connection and try again.",
     "expired": "Your session has ended. Sign in again.",
@@ -48,6 +52,8 @@
     "localNoSignIn": "Agents on this computer work without signing in."
   },
   "welcome": {
+    "oidcButton": "Sign in with Keycloak",
+    "oidcHint": "Sign in to your organization in your browser, then confirm to return to the desktop app.",
     "title": "Your team and your agents, working together in one workspace.",
     "description": "Turn a conversation into work that moves forward. Pick it up here, on the web, or from your phone.",
     "back": "Back",

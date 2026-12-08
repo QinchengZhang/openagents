@@ -258,7 +258,11 @@ const HAS_RUN_BEFORE = ((): boolean => {
   return found.length > 0
 })()
 
-const store = new Store()
+const store = new Store({
+  workspaceEndpoint: process.env.OPENAGENTS_WORKSPACE_API_BASE,
+  workspaceWebUrl: process.env.OPENAGENTS_WORKSPACE_WEB_BASE,
+  workspaceAuthMode: process.env.OPENAGENTS_WORKSPACE_AUTH_MODE === "oidc" ? "oidc" : "cloud",
+})
 
 // Notification prefs live in settings.json like every other preference, so they
 // survive a restart and travel with export/import. Wired here rather than
@@ -1661,7 +1665,9 @@ function setupIPC(): void {
 
   ipcMain.handle("settings:get", (_e, key) => store.get(key))
   ipcMain.handle("settings:set", (_e, key, value) => {
+    const changed = value !== store.get(key)
     store.set(key, value)
+    if (changed && ["workspaceEndpoint", "workspaceWebUrl", "workspaceAuthMode"].includes(key)) accountManager?.signOut()
     if (key === "workspaceEndpoint" && agentManager) {
       agentManager.reloadCore()
     }
@@ -2729,6 +2735,11 @@ function setupIPC(): void {
   // module: signing in gates the workspace half of the app. Earlier handlers
   // read the manager when invoked, after setup has finished.
   accountManager = registerAccountIpc({
+    webUrl: () => {
+      const value = store.get("workspaceWebUrl")
+      return typeof value === "string" ? value : undefined
+    },
+    oidc: () => store.get("workspaceAuthMode") === "oidc",
     endpoint: () => normalizeWorkspaceEndpoint(store.get("workspaceEndpoint")),
     getWindow: () => mainWindow,
     // Both run only for "Connect this computer" in the workspace, which asks

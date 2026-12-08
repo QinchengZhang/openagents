@@ -1,4 +1,4 @@
-import { accountApiBase, apiBase, webBase } from "./endpoints"
+import { accountApiBase, apiBase, DEFAULT_API_BASE, isOidcOrigin, webBase } from "./endpoints"
 import { authFetch } from "./http"
 import { registrationPasswordError } from "../../shared/account-registration"
 import {
@@ -45,8 +45,11 @@ export interface AccountWorkspace {
 export interface AccountDeps {
   /** The configured workspace endpoint, if the user set one. */
   endpoint: () => string | undefined
+  webUrl?: () => string | undefined
+  oidc?: () => boolean
+  onBrowserSignIn?: () => void
   /** Hand a URL to the OS browser (web-security's openExternalSafely). */
-  openExternal: (url: string) => void
+  openExternal: (url: string) => void | Promise<void>
   /** Told whenever the account appears, changes or goes away. */
   onChange: (account: AccountInfo | null) => void
 }
@@ -109,7 +112,17 @@ export class AccountManager {
   private _sessionTimer: ReturnType<typeof setTimeout> | null = null
   private _renewal: { session: AccountSession; promise: Promise<string> } | null = null
 
+  private _attempt = 0
+
   constructor(private _deps: AccountDeps) {}
+
+  private _deployment(): string {
+    return JSON.stringify([apiBase(this._deps.endpoint()), webBase(this._deps.endpoint(), this._deps.webUrl?.()), this._deps.oidc?.() === true])
+  }
+
+  private _checkAttempt(attempt: number, deployment: string): void {
+    if (attempt !== this._attempt || deployment !== this._deployment()) throw new Error("SIGN_IN_CANCELLED")
+  }
 
   /** The account, or null. Reads the stored session on first use. */
   getAccount(): AccountInfo | null {
@@ -121,6 +134,11 @@ export class AccountManager {
     if (this._loaded) return
     this._loaded = true
     this._session = loadSession()
+    const oldCloud = JSON.stringify([DEFAULT_API_BASE, "https://workspace.openagents.org", false])
+    if (this._session && (this._session.deployment ?? oldCloud) !== this._deployment()) {
+      this._set(null)
+      return
+    }
     this._scheduleSessionCheck()
   }
 
@@ -138,9 +156,10 @@ export class AccountManager {
   }
 
   private _set(session: AccountSession | null): void {
+    if (session && this._session && this._session.email !== session.email) this._deps.onChange(null)
     this._session = session
     this._loaded = true
-    if (session) saveSession(session)
+    if (session) saveSession({ ...session, deployment: this._deployment() })
     else clearSession()
     this._scheduleSessionCheck()
     this._deps.onChange(session ? toAccountInfo(session) : null)
@@ -159,13 +178,22 @@ export class AccountManager {
     // is already stale, and leaving its port open would be a second live gate.
     this.cancelSignIn()
 
-    const origin = webBase(this._deps.endpoint())
+    const oidc = this._deps.oidc?.() === true
+    const origin = webBase(this._deps.endpoint(), this._deps.webUrl?.())
+    if (oidc && (!isOidcOrigin(this._deps.endpoint()) || !isOidcOrigin(origin))) throw new Error("SIGN_IN_OIDC_CONFIG")
+    const attempt = this._attempt
+    const deployment = this._deployment()
     // Checked before a port is opened and a browser is launched: without the
     // landing page there is no way back into the app, and finding that out
     // after the user has signed in wastes the whole trip.
-    if (!(await landingPageExists(origin))) throw new Error(BROWSER_UNAVAILABLE)
+    if (!(await landingPageExists(origin))) throw new Error(oidc ? "SIGN_IN_OIDC_UNAVAILABLE" : BROWSER_UNAVAILABLE)
 
-    const handoff = await startHandoffServer(origin)
+    this._checkAttempt(attempt, deployment)
+    const handoff = await startHandoffServer(new URL(origin).origin, oidc)
+    if (this._attempt !== attempt) {
+      handoff.close()
+      throw new Error("SIGN_IN_CANCELLED")
+    }
     this._pending = handoff
 
     // Straight to the workspace's own desktop landing page, NOT to the central
@@ -175,12 +203,12 @@ export class AccountManager {
     // all. /auth/desktop is an ordinary page, so it can send the user through
     // the login itself — and when the browser is already signed in to the
     // workspace, it skips that entirely and answers on the spot.
-    this._deps.openExternal(
-      `${origin}/auth/desktop?port=${handoff.port}&state=${encodeURIComponent(handoff.state)}`,
-    )
-
     try {
+      await this._deps.openExternal(
+        `${origin}/auth/desktop?port=${handoff.port}&state=${encodeURIComponent(handoff.state)}${oidc ? "&protocol=oidc-v1" : ""}`,
+      )
       const result = await handoff.result
+      this._checkAttempt(attempt, deployment)
       if (result.error) throw new Error(result.error)
 
       if (result.session?.token && result.session.email) {
@@ -191,11 +219,14 @@ export class AccountManager {
           displayName: result.session.displayName ?? null,
           expiresAt: result.session.expiresAt,
         })
-      } else if (result.customToken) {
-        this._set(await this._redeem(result.customToken))
+      } else if (!oidc && result.customToken) {
+        const session = await this._redeem(result.customToken)
+        this._checkAttempt(attempt, deployment)
+        this._set(session)
       } else {
         throw new Error("SIGN_IN_EMPTY_HANDOFF")
       }
+      this._deps.onBrowserSignIn?.()
       return toAccountInfo(this._session!)
     } finally {
       handoff.close()
@@ -231,6 +262,7 @@ export class AccountManager {
    * form turns that into a retry with the widget.
    */
   async captchaConfig(): Promise<CaptchaConfig> {
+    if (this._deps.oidc?.()) return CAPTCHA_DISABLED
     const cached = this._captchaConfig
     if (cached && Date.now() - cached.at < CAPTCHA_CONFIG_TTL_MS) return cached.value
     let value = CAPTCHA_DISABLED
@@ -275,17 +307,24 @@ export class AccountManager {
     password: string,
     captcha?: CaptchaPass,
   ): Promise<AccountInfo> {
+    if (this._deps.oidc?.()) throw new Error("SIGN_IN_BROWSER_ONLY")
     // A form submitted while a browser sign-in is pending replaces it: two
     // live gates would race to be the session.
     this.cancelSignIn()
 
+    const attempt = this._attempt
+    const deployment = this._deployment()
     let session: AccountSession
     try {
-      session = await this._passwordSession(email, password, captcha)
+      const customToken = await this._handoffToken(await this._accountToken(email, password, captcha))
+      this._checkAttempt(attempt, deployment)
+      session = await this._redeem(customToken)
     } catch (err) {
       if ((err as Error)?.message !== NO_ACCOUNT_SERVICE) throw err
+      this._checkAttempt(attempt, deployment)
       session = await this._firebasePasswordSession(email, password)
     }
+    this._checkAttempt(attempt, deployment)
     this._set(session)
     return toAccountInfo(session)
   }
@@ -297,12 +336,15 @@ export class AccountManager {
     displayName?: string,
     captcha?: CaptchaPass,
   ): Promise<AccountInfo> {
+    if (this._deps.oidc?.()) throw new Error("SIGN_IN_BROWSER_ONLY")
     const normalizedEmail = email.trim().toLowerCase()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail))
       throw new Error("SIGN_UP_INVALID_EMAIL")
     const passwordError = registrationPasswordError(password)
     if (passwordError) throw new Error(passwordError)
     this.cancelSignIn()
+    const attempt = this._attempt
+    const deployment = this._deployment()
 
     const res = await authFetch(`${accountApiBase()}/v1/auth/register`, {
       method: "POST",
@@ -333,24 +375,15 @@ export class AccountManager {
     let session: AccountSession
     try {
       if (!json.data?.access_token) throw new Error("Missing account token")
-      session = await this._redeem(await this._handoffToken(json.data.access_token))
+      const customToken = await this._handoffToken(json.data.access_token)
+      this._checkAttempt(attempt, deployment)
+      session = await this._redeem(customToken)
     } catch {
       throw new Error("SIGN_UP_SESSION_FAILED")
     }
+    this._checkAttempt(attempt, deployment)
     this._set(session)
     return toAccountInfo(session)
-  }
-
-  /** The password half: credentials in, a workspace session out. */
-  private async _passwordSession(
-    email: string,
-    password: string,
-    captcha?: CaptchaPass,
-  ): Promise<AccountSession> {
-    const handoff = await this._handoffToken(
-      await this._accountToken(email, password, captcha),
-    )
-    return this._redeem(handoff)
   }
 
   /** POST /v1/auth/login — the call the website's own sign-in form makes. */
@@ -436,6 +469,7 @@ export class AccountManager {
 
   /** Give the loopback port back without waiting for the browser. */
   cancelSignIn(): void {
+    this._attempt++
     this._pending?.close()
     this._pending = null
   }
@@ -591,8 +625,10 @@ export class AccountManager {
   }
 
   private async _request<T>(path: string, init: RequestInit): Promise<T> {
+    const base = apiBase(this._deps.endpoint())
     const token = await this.bearer()
-    const res = await authFetch(`${apiBase(this._deps.endpoint())}${path}`, {
+    if (this._session?.token !== token) throw new Error("SESSION_CHANGED")
+    const res = await authFetch(`${base}${path}`, {
       ...init,
       headers: {
         "Content-Type": "application/json",
@@ -604,6 +640,7 @@ export class AccountManager {
       message?: string
     } | null
     if (res.status === 401) {
+      if (this._session?.token !== token) throw new Error("SESSION_CHANGED")
       // The server has the last word on whether we are still someone: drop the
       // session rather than leave the UI showing an account that cannot act.
       this._set(null)

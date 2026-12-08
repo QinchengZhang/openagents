@@ -18,6 +18,7 @@ export const LAUNCHER_UA_TAG = "OpenAgentsLauncher"
 export interface WorkspaceViewOptions {
   /** The configured workspace endpoint, if any. */
   endpoint: string | undefined
+  webUrl?: string
   /**
    * Called when the sign-in has to leave the app: Google's and GitHub's OAuth
    * screens refuse to run in an embedded view, so those accounts finish in a
@@ -106,7 +107,7 @@ function hardenNavigation(contents: Electron.WebContents, options: WorkspaceView
     // The account site, for the sign-in that still runs on its own pages.
     new URL(loginBase()).origin,
     // The hosted workspace, for a deployment with no bundle to serve.
-    new URL(webBase(options.endpoint)).origin,
+    new URL(webBase(options.endpoint, options.webUrl)).origin,
   ]
 
   contents.setWindowOpenHandler(({ url }) => {

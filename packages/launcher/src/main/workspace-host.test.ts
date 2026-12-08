@@ -149,6 +149,13 @@ describe('shared workspace host', () => {
     expect(contents(0).send).toHaveBeenCalledWith('workspace-view:session', session)
     expect(contents(1).send).toHaveBeenCalledWith('workspace-view:session', session)
   })
+  it('withholds a renewed session when an owned view leaves the workspace', () => {
+    const host = makeHost(); host.show(null, bounds)
+    contents(0).url = 'https://openagents.org/login'
+    host.sendSession({ token:'renewed', email:'alice@oidc.invalid', displayName:'Alice', expiresAt:1 })
+    expect(contents(0).send).not.toHaveBeenCalled()
+    expect(host.canReceiveSession(contents(0) as never, 'https://other.example')).toBe(false)
+  })
   it('repeats a launcher notice only in the page on screen', () => {
     const host = makeHost()
     const notice = { message:'Opened in your browser', type:'info' }

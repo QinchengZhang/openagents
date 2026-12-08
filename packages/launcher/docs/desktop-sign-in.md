@@ -4,6 +4,20 @@
 > 提出方：launcher（桌面端）
 > 日期：2026-09-10
 
+## 自托管 Keycloak 登录（桌面版 1.1.20 起）
+
+在「设置 → 网络」填写工作区后端地址。若网页和 API 使用不同主机或端口，同时填写工作区网页地址。把「工作区登录方式」选为 **Keycloak / OIDC**，然后在工作区点击「使用 Keycloak 登录」。在系统浏览器完成登录并确认后，桌面窗口会回到前台。后端和网页都需使用 HTTPS，本机测试可使用 HTTP 回环地址。服务端和 Keycloak 设置见[自托管 OIDC 文档](../../../workspace/docs/self-hosted-oidc.md)。
+
+新桌面配置可通过环境变量初始化。已有配置以「设置 → 网络」中保存的值为准。
+
+| 桌面环境变量 | 对应设置 | 示例 |
+| --- | --- | --- |
+| `OPENAGENTS_WORKSPACE_API_BASE` | 工作区后端地址 | `https://api.example.org` |
+| `OPENAGENTS_WORKSPACE_WEB_BASE` | 工作区网页地址 | `https://workspace.example.org` |
+| `OPENAGENTS_WORKSPACE_AUTH_MODE` | 工作区登录方式 | `oidc` |
+
+切换服务器或登录方式后请重新登录。浏览器需要允许工作区网页连接本机的临时端口，以便确认桌面发起的登录。
+
 ## 一、背景
 
 launcher 正在把 workspace 做成桌面端：同一个窗口两种模式，Launcher 模式管本机 agent，

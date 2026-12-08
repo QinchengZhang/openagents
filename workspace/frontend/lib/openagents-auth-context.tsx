@@ -84,6 +84,8 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
     const stored = loadWorkspaceSession();
     if (SELF_HOSTED_OIDC) {
       applySession(stored);
+      // The preload supplies the local copy; main owns account switches and renewals.
+      if (desktopHost()) return;
       return watchOidcWorkspaceSession(() => {
         const next = loadWorkspaceSession();
         if (next?.oidcLoginId && next.oidcLoginId === sessionRef.current?.oidcLoginId) {
@@ -176,9 +178,10 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
   // In the desktop app the launcher owns the session and pushes renewals here;
   // the page never decides on its own that the account has ended.
   useEffect(() => desktopHost()?.onSession?.((session) => {
+    if (SELF_HOSTED_OIDC) { applySession(session); return; }
     setUser({ email: session.email, displayName: session.displayName || session.email, photoURL: null });
     setIdToken(session.token);
-  }), []);
+  }), [applySession]);
 
   // Keep a workspace session alive while it is in use, as the desktop app
   // does: renew it a week before it lapses, and once more if the server
@@ -187,7 +190,7 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
   // once, instead of retrying a dead credential.
   const hasSession = session !== null;
   useEffect(() => {
-    if (!hasSession) return;
+    if (!hasSession || (SELF_HOSTED_OIDC && desktopHost())) return;
     let stopped = false;
     let inFlight: Promise<string | null> | null = null;
     const renew = (): Promise<string | null> => {
@@ -222,9 +225,9 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
   }, [hasSession, applySession]);
 
   const signIn = useCallback(async () => {
-    if (SELF_HOSTED_OIDC) return beginOidcLogin();
     const host = desktopHost();
     if (host) { host.signIn(); return; }
+    if (SELF_HOSTED_OIDC) return beginOidcLogin();
     const { signInWithGoogle, getIdToken, getFreshIdToken, getResolvedEmail } = await import('./firebase');
     const firebaseUser = await signInWithGoogle();
     const token = await getIdToken();
@@ -254,6 +257,8 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
     applySession(null);
     if (SELF_HOSTED_OIDC) {
       workspaceApi.configure('', '');
+      const host = desktopHost();
+      if (host) { host.signOut(); return; }
       await updateOidcWorkspaceSession(null);
       return;
     }

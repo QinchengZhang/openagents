@@ -3,7 +3,8 @@ import { beforeEach, expect, it, vi } from "vitest"
 const fakes = vi.hoisted(() => ({
   handlers: new Map<string, (...args: any[]) => any>(),
   listeners: new Map<string, (...args: any[]) => any>(),
-  accountDeps: null as null | { onChange: (info: unknown) => void },
+  accountDeps: null as null | { onChange: (info: unknown) => void; onBrowserSignIn: () => void },
+  restore: vi.fn(), focus: vi.fn(), showWindow: vi.fn(),
   bearer: vi.fn(),
   signOut: vi.fn(),
   show: vi.fn(),
@@ -23,6 +24,7 @@ const fakes = vi.hoisted(() => ({
   pushNotification: vi.fn(),
 }))
 vi.mock("electron", () => ({
+  app: { focus: vi.fn() },
   ipcMain: {
     handle: (name: string, handler: (...args: any[]) => any) => fakes.handlers.set(name, handler),
     on: (name: string, handler: (...args: any[]) => any) => fakes.listeners.set(name, handler),
@@ -32,7 +34,7 @@ vi.mock("../web-security", () => ({ openExternalSafely: vi.fn() }))
 vi.mock("../notifications", () => ({ pushNotification: fakes.pushNotification }))
 vi.mock("./account", () => ({
   AccountManager: class {
-    constructor(deps: { onChange: (info: unknown) => void }) { fakes.accountDeps = deps }
+    constructor(deps: NonNullable<typeof fakes.accountDeps>) { fakes.accountDeps = deps }
     getAccount() { return { email: "person@example.test" } }
     embeddedSession() { return { token: "renewed", email: "person@example.test", displayName: null, expiresAt: 1 } }
     bearer = fakes.bearer
@@ -70,7 +72,8 @@ beforeEach(() => {
   registerAccountIpc({
     appearance: () => ({ theme: "system", language: "en" }),
     setAppearance: fakes.setAppearance, endpoint: () => undefined,
-    getWindow: () => ({ webContents: { send: fakes.send } }) as never,
+    getWindow: () => ({ webContents: { send: fakes.send }, isDestroyed: () => false, isMinimized: () => true,
+      restore: fakes.restore, show: fakes.showWindow, focus: fakes.focus }) as never,
     connectNode: fakes.connectNode, nodeStatus: fakes.nodeStatus, ensureDaemon: fakes.ensureDaemon,
     nudgeNode: fakes.nudgeNode,
   })
@@ -119,7 +122,7 @@ it("shows the latest workspace request even if an earlier refresh is slower", as
   await fakes.handlers.get("workspace-view:show")!({}, "latest", bounds)
   finish()
   await earlier
-  expect(fakes.show).toHaveBeenCalledExactlyOnceWith("latest", bounds, null, null, null)
+  expect(fakes.show).toHaveBeenCalledExactlyOnceWith("latest", bounds, null, null, null, null)
 })
 
 it("ends the page and wipes its storage however the account ends", () => {
@@ -279,4 +282,12 @@ it("screenshots only the asking workspace page, within a valid area", async () =
   fakes.isWorkspaceSender.mockReturnValue(false)
   await expect(capture({ sender }, { x: 0, y: 0, width: 10, height: 10 })).rejects.toThrow()
   expect(sender.capturePage).toHaveBeenCalledTimes(1)
+})
+
+it("restores and focuses the workspace window only after browser sign-in", () => {
+  fakes.accountDeps!.onBrowserSignIn()
+  expect(fakes.restore).toHaveBeenCalledOnce()
+  expect(fakes.showWindow).toHaveBeenCalledOnce()
+  expect(fakes.focus).toHaveBeenCalledOnce()
+  expect(fakes.send).toHaveBeenCalledWith("workspace:sign-in")
 })

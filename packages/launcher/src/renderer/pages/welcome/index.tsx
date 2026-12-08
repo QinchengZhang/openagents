@@ -25,6 +25,7 @@ import { useBrowserSignIn } from "../workspace/use-browser-sign-in"
  */
 export default function WelcomePage(): React.JSX.Element {
   const { t, i18n } = useTranslation()
+  const oidc = useAccountStore((s) => s.oidc)
   const signingIn = useAccountStore((s) => s.signingIn)
   const startBrowserSignIn = useBrowserSignIn()
   const [error, setError] = React.useState<string | null>(null)
@@ -55,10 +56,10 @@ export default function WelcomePage(): React.JSX.Element {
           <div className="mt-8 flex flex-col gap-2">
             <Button className="h-11 w-full" onClick={() => void browserSignIn()} disabled={signingIn} data-testid="welcome-browser-sign-in">
               {signingIn ? <Spinner className="size-3.5" /> : <Globe className="size-4" />}
-              {t(signingIn ? "account.signingIn" : "account.welcome.continueWithBrowser")}
+              {t(signingIn ? "account.signingIn" : oidc ? "account.welcome.oidcButton" : "account.welcome.continueWithBrowser")}
             </Button>
             <p className="text-center text-xs text-muted-foreground">
-              {t(signingIn ? "account.signingInHint" : "account.welcome.browserHint")}
+              {t(signingIn ? "account.signingInHint" : oidc ? "account.welcome.oidcHint" : "account.welcome.browserHint")}
               {/* A closed browser tab never calls back, so the wait can be ended here. */}
               {signingIn && (
                 <Button variant="link" className="ml-1 h-auto p-0 text-xs" onClick={() => useAccountStore.getState().cancelSignIn()}>
@@ -68,29 +69,31 @@ export default function WelcomePage(): React.JSX.Element {
             </p>
             {error && <FieldError>{error}</FieldError>}
           </div>
-          <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
-            <Separator className="flex-1" />{t("account.signInPage.or")}<Separator className="flex-1" />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Button
-              variant="outline"
-              className="h-11"
-              onClick={() => useAccountStore.getState().openSignIn()}
-              disabled={signingIn}
-              data-testid="welcome-sign-in"
-            >
-              <Mail className="size-4" />{t("account.welcome.emailSignIn")}
-            </Button>
-            <Button
-              variant="outline"
-              className="h-11"
-              onClick={() => useAccountStore.getState().openSignUp()}
-              disabled={signingIn}
-              data-testid="welcome-sign-up"
-            >
-              <UserPlus className="size-4" />{t("account.welcome.emailSignUp")}
-            </Button>
-          </div>
+          {!oidc && <>
+            <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
+              <Separator className="flex-1" />{t("account.signInPage.or")}<Separator className="flex-1" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Button
+                variant="outline"
+                className="h-11"
+                onClick={() => useAccountStore.getState().openSignIn()}
+                disabled={signingIn}
+                data-testid="welcome-sign-in"
+              >
+                <Mail className="size-4" />{t("account.welcome.emailSignIn")}
+              </Button>
+              <Button
+                variant="outline"
+                className="h-11"
+                onClick={() => useAccountStore.getState().openSignUp()}
+                disabled={signingIn}
+                data-testid="welcome-sign-up"
+              >
+                <UserPlus className="size-4" />{t("account.welcome.emailSignUp")}
+              </Button>
+            </div>
+          </>}
           {/* Joins this computer to a workspace as a device; no account needed. */}
           <p className="mt-8 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
             {t("account.welcome.hasCode")}

@@ -9,7 +9,7 @@ vi.mock("../../lib/analytics", () => ({ capture: vi.fn() }))
 
 beforeEach(async () => {
   await i18n.changeLanguage("en")
-  useAccountStore.setState({ account: null, mode: "workspace", authMode: "welcome", error: null, signingIn: false })
+  useAccountStore.setState({ account: null, mode: "workspace", authMode: "welcome", oidc: false, error: null, signingIn: false })
   window.api = { signIn: vi.fn(), cancelSignIn: vi.fn() } as unknown as typeof window.api
 })
 
@@ -59,4 +59,12 @@ it("keeps joining with a pairing code available", () => {
   fireEvent.click(screen.getByRole("button", { name: "Join a workspace directly" }))
   expect(useAccountStore.getState().mode).toBe("launcher")
   expect(requestCreate).toHaveBeenCalledWith("workspace")
+})
+
+it("offers only Keycloak browser sign-in in OIDC mode", () => {
+  useAccountStore.setState({ oidc: true })
+  render(<WelcomePage />)
+  expect(screen.getByRole("button", { name: "Sign in with Keycloak" })).toBeVisible()
+  expect(screen.queryByTestId("welcome-sign-in")).toBeNull()
+  expect(screen.queryByTestId("welcome-sign-up")).toBeNull()
 })

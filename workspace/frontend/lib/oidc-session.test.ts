@@ -68,3 +68,9 @@ it('preserves the browser login id when rotating the token for this account', as
   expect(loadWorkspaceSession()).toEqual(next);
   expect(oidcRequiresFreshLogin()).toBe(false);
 });
+
+it('does not overwrite an account that signed in while another tab was at the desktop SSO prompt', async () => {
+  await updateOidcWorkspaceSession(original);
+  expect(await updateOidcWorkspaceSession(other, null)).toBe(false);
+  expect(loadWorkspaceSession()).toEqual(original);
+});

@@ -70,6 +70,7 @@ export interface WorkspaceHostDeps {
   getWindow: () => BrowserWindow | null
   /** The configured workspace endpoint, if any. */
   endpoint: () => string | undefined
+  webUrl?: () => string | undefined
   /**
    * The session to plant in the page, or null when signed out. Main is its
    * only owner: the page is told about changes and never reports one back.
@@ -131,7 +132,11 @@ export class WorkspaceHost implements BundlePages {
   constructor(private _deps: WorkspaceHostDeps) {
     // The bundle's origin is not one the API's CORS allowlist knows; this is
     // what lets it call the API at all. Set up once, before any view exists.
-    allowBundleApiAccess(apiBase(_deps.endpoint()), webBase(_deps.endpoint()))
+    this.configureApiAccess()
+  }
+
+  private configureApiAccess(): void {
+    allowBundleApiAccess(apiBase(this._deps.endpoint()), webBase(this._deps.endpoint(), this._deps.webUrl?.()))
   }
 
   private get _entries(): ViewEntry[] {
@@ -154,7 +159,10 @@ export class WorkspaceHost implements BundlePages {
    * the user came back to it. A page loaded later picks it up from the preload.
    */
   sendSession(session: EmbeddedSession): void {
-    for (const entry of this._entries) entry.view.webContents.send("workspace-view:session", session)
+    for (const entry of this._entries) {
+      const contents = entry.view.webContents
+      if (this.canReceiveSession(contents, contents.getURL())) contents.send("workspace-view:session", session)
+    }
   }
 
   /**
@@ -468,6 +476,14 @@ export class WorkspaceHost implements BundlePages {
     this._detach()
   }
 
+  canReceiveSession(contents: Electron.WebContents, page: string): boolean {
+    if (!this._entryFor(contents)) return false
+    if (page.startsWith(`${WORKSPACE_SCHEME}://${WORKSPACE_HOST}/`)) return true
+    try {
+      return new URL(page).origin === new URL(webBase(this._deps.endpoint(), this._deps.webUrl?.())).origin
+    } catch { return false }
+  }
+
   isWorkspaceSender(contents: Electron.WebContents): boolean {
     if (!this._entryFor(contents)) return false
     return contents.getURL().startsWith(`${WORKSPACE_SCHEME}://${WORKSPACE_HOST}/`)
@@ -483,9 +499,9 @@ export class WorkspaceHost implements BundlePages {
    */
   async signOut(): Promise<void> {
     this.destroy()
-    this._cleared = electronSession
-      .fromPartition(WORKSPACE_PARTITION)
-      .clearStorageData()
+    this.configureApiAccess()
+    this._cleared = this._cleared
+      .then(() => electronSession.fromPartition(WORKSPACE_PARTITION).clearStorageData())
       .catch((err) => slog(`[workspace-view] clearing storage failed: ${(err as Error).message}`))
     await this._cleared
   }
@@ -509,7 +525,7 @@ export class WorkspaceHost implements BundlePages {
   }
 
   private _origin(): string {
-    return tabOrigin(webBase(this._deps.endpoint()))
+    return tabOrigin(webBase(this._deps.endpoint(), this._deps.webUrl?.()))
   }
 
   private _entryFor(contents: Electron.WebContents): ViewEntry | undefined {
@@ -560,6 +576,7 @@ export class WorkspaceHost implements BundlePages {
   private _createEntry(id: string, baseUrl: string): ViewEntry {
     const view = createWorkspaceView({
       endpoint: this._deps.endpoint(),
+      webUrl: this._deps.webUrl?.(),
       onExternalLogin: this._deps.onExternalLogin,
     })
     const entry: ViewEntry = {
@@ -698,7 +715,7 @@ export class WorkspaceHost implements BundlePages {
 
   /** A route inside the bundle, or on the hosted app when there is no bundle. */
   private _bundleOr(route: string): string {
-    return bundleExists() ? workspaceBundleUrl(route) : `${webBase(this._deps.endpoint())}${route}`
+    return bundleExists() ? workspaceBundleUrl(route) : `${webBase(this._deps.endpoint(), this._deps.webUrl?.())}${route}`
   }
 
   /**
@@ -711,7 +728,7 @@ export class WorkspaceHost implements BundlePages {
    */
   private _urlFor(target: string, token?: string | null, sessionId?: string | null, importAgent?: string | null): string {
     const route = `/${encodeURIComponent(target)}`
-    if (!bundleExists()) return `${webBase(this._deps.endpoint())}${route}${importAgent ? `?${new URLSearchParams({ import: importAgent })}` : ""}`
+    if (!bundleExists()) return `${webBase(this._deps.endpoint(), this._deps.webUrl?.())}${route}${importAgent ? `?${new URLSearchParams({ import: importAgent })}` : ""}`
     const query = new URLSearchParams()
     if (token) query.set("token", token)
     if (sessionId) query.set("thread", sessionId)

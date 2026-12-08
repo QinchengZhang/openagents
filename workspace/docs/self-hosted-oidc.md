@@ -1,6 +1,6 @@
 # Self-hosted account login
 
-OpenAgents can authenticate browser users against one OpenID Connect provider. The provider handles passwords and MFA. Workspace membership, roles, files and agent credentials stay in OpenAgents. Each provider account is identified by its issuer and subject. Use a stable issuer URL. Choose whether your deployment requires verified email or allows username-only sign-in.
+OpenAgents can authenticate web and desktop users against one OpenID Connect provider. The provider handles passwords and MFA. Workspace membership, roles, files and agent credentials stay in OpenAgents. Each provider account is identified by its issuer and subject. Use a stable issuer URL. Choose whether your deployment requires verified email or allows username-only sign-in.
 
 ## Configure a client
 
@@ -44,6 +44,22 @@ dc up -d backend frontend
 ```
 
 The override publishes the web app on loopback port 13001 and the API on loopback port 18001. Route the two configured HTTPS origins to these ports in your reverse proxy. If the previous deployment used the stock nginx service, switch its routing as part of the cutover. The override only starts that service under the `legacy-proxy` profile. A container's loopback address refers to the container itself. Use the host-native instructions for the loopback-only Keycloak example.
+
+## Sign in from the desktop launcher
+
+Build the launcher from this branch. From `packages/launcher`, run `npm ci` and `npm run build` after installing the dependencies in `workspace/frontend`. The build includes the Workspace view that runs inside Electron.
+
+In **Settings → Network**, set **Workspace backend URL** to the Workspace API origin, set **Workspace website URL** to the public web origin and select **Keycloak / OIDC** for **Workspace sign-in**. For a shared deployment, use the corresponding HTTPS origins. Administrators can also supply the defaults below for a new launcher profile. These example values point at the local preview.
+
+```sh
+export OPENAGENTS_WORKSPACE_AUTH_MODE=oidc
+export OPENAGENTS_WORKSPACE_API_BASE=http://127.0.0.1:18001
+export OPENAGENTS_WORKSPACE_WEB_BASE=http://127.0.0.1:13001
+```
+
+In the backend, allow the Workspace web origin and `openagents://workspace` in `CORS_ORIGINS`. The OIDC Compose override sets both. Keycloak continues to use the web client's existing `/auth/oidc/callback` redirect URI.
+
+Start sign-in from the launcher's **Workspace** tab. The launcher opens the configured Workspace site in the system browser. Approve signing in to the desktop app and use your normal Keycloak credentials. On success the launcher comes to the foreground and displays the signed-in workspace. When the browser already has a workspace session, it asks you to confirm which account to return to the app. Keep the launcher open during sign-in. If the five-minute request expires, start a new one from the launcher.
 
 ## Claim a token-created workspace
 

@@ -1925,6 +1925,11 @@ export const messages: Messages = {
   },
 
   oidc: {
+    desktopSignIn: '使用 SSO 登录并返回桌面',
+    desktopSignInBody: '登录成功后，本机应用将以你的身份访问工作区。如果你刚刚在 OpenAgents 桌面应用中发起了登录，请继续。',
+    desktopTitle: '登录 OpenAgents 桌面应用？',
+    desktopBody: '本机应用将以 {account} 的身份访问你的工作区。如果你刚刚在 OpenAgents 桌面应用中发起了登录，请继续。',
+    desktopAllow: '登录桌面应用',
     signIn: 'SSO 登录',
     claimWorkspace: '认领现有工作区',
     claimAs: '输入工作区令牌，将 {email} 设为该工作区的所有者。',

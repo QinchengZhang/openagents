@@ -196,6 +196,10 @@
     }
   },
   "network": {
+    "workspaceWebUrl": "Workspace website URL",
+    "workspaceWebUrlDesc": "Set this when the website and API have different origins.",
+    "workspaceAuthMode": "Workspace sign-in",
+    "cloudLogin": "OpenAgents account",
     "mirrorGroup": "Download acceleration",
     "downloadRegion": "Download source",
     "downloadRegionDesc": "Applies to Node.js, runtime and agent downloads",

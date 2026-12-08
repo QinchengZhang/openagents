@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
+import { useAccountStore } from "@renderer/store/account"
 import type { RuntimeInfo } from "@renderer/types"
 
 /** Every persisted preference this page edits, keyed by its settings.json key. */
@@ -15,6 +16,8 @@ export interface SettingsValues {
   httpsProxy: string
   noProxy: string
   workspaceEndpoint: string
+  workspaceWebUrl: string
+  workspaceAuthMode: string
   downloadRegion: string
 }
 
@@ -30,6 +33,8 @@ const DEFAULTS: SettingsValues = {
   httpsProxy: "",
   noProxy: "",
   workspaceEndpoint: "",
+  workspaceWebUrl: "",
+  workspaceAuthMode: "cloud",
   downloadRegion: "auto",
 }
 
@@ -101,6 +106,8 @@ export function useSettingsState(): SettingsState {
         httpsProxy: (all.httpsProxy as string) || "",
         noProxy: (all.noProxy as string) || "",
         workspaceEndpoint: (all.workspaceEndpoint as string) || "",
+        workspaceWebUrl: (all.workspaceWebUrl as string) || "",
+        workspaceAuthMode: all.workspaceAuthMode === "oidc" ? "oidc" : "cloud",
         downloadRegion: (all.downloadRegion as string) || "auto",
       })
     } catch {}
@@ -152,6 +159,7 @@ export function useSettingsState(): SettingsState {
   const update = useCallback(
     <K extends keyof SettingsValues>(key: K, value: SettingsValues[K]): void => {
       setLocal(key, value)
+      if (key === "workspaceAuthMode") useAccountStore.setState({ oidc: value === "oidc" })
       void window.api.setSetting(key, value)
     },
     [setLocal],

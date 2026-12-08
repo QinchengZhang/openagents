@@ -202,7 +202,7 @@ describe("AccountManager.signIn", () => {
     const opened: string[] = []
     const manager = new AccountManager({
       endpoint: () => undefined,
-      openExternal: (url) => opened.push(url),
+      openExternal: (url) => { opened.push(url) },
       onChange: () => {},
     })
 
@@ -466,5 +466,40 @@ describe("AccountManager email authentication", () => {
     const manager = new AccountManager({ endpoint: () => undefined, openExternal: vi.fn(), onChange: vi.fn() })
     await expect(manager.signUpWithPassword("a@example.com", password)).rejects.toThrow("SIGN_UP_WEAK_PASSWORD")
     expect(service.calls).toHaveLength(0)
+  })
+})
+
+describe("self-hosted desktop accounts", () => {
+  const api = "https://api.example.org"
+  const web = "https://workspace.example.org"
+  it("uses only the configured browser for credentials", async () => {
+    const manager = new AccountManager({ endpoint: () => api, webUrl: () => web, oidc: () => true,
+      openExternal: vi.fn(), onChange: vi.fn() })
+    const fetch = vi.fn()
+    vi.stubGlobal("fetch", fetch)
+    expect((await manager.captchaConfig()).enabled).toBe(false)
+    await expect(manager.signInWithPassword("alice", "pass")).rejects.toThrow("SIGN_IN_BROWSER_ONLY")
+    await expect(manager.signUpWithPassword("alice", "pass")).rejects.toThrow("SIGN_IN_BROWSER_ONLY")
+    expect(fetch).not.toHaveBeenCalled()
+  })
+  it("opens the configured Web site and pins a signed-in session to its Web and API origins", async () => {
+    let opened: URL | undefined
+    const onBrowserSignIn = vi.fn()
+    const manager = new AccountManager({ endpoint: () => api, webUrl: () => web, oidc: () => true,
+      onChange: vi.fn(), onBrowserSignIn, openExternal: async (raw) => {
+        opened = new URL(raw)
+        const url = `http://127.0.0.1:${opened.searchParams.get("port")}/desktop-auth`
+        const headers = { Origin: web, "Content-Type": "application/json" }
+        const { state } = await (await realFetch(url + "/challenge", { headers })).json() as { state: string }
+        expect(state).toBe(opened.searchParams.get("state"))
+        await realFetch(url, { method: "POST", headers, body: JSON.stringify({ state, session: SESSION }) })
+      } })
+    expect((await manager.signIn()).email).toBe(SESSION.email)
+    expect(opened?.origin).toBe(web)
+    expect(opened?.searchParams.get("protocol")).toBe("oidc-v1")
+    expect(onBrowserSignIn).toHaveBeenCalledOnce()
+    const other = new AccountManager({ endpoint: () => api, webUrl: () => "https://another.example.org",
+      oidc: () => true, openExternal: vi.fn(), onChange: vi.fn() })
+    expect(other.embeddedSession()).toBeNull()
   })
 })

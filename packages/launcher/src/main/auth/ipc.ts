@@ -1,4 +1,4 @@
-import { ipcMain, type BrowserWindow } from "electron"
+import { app, ipcMain, type BrowserWindow } from "electron"
 
 import {
   isThemeMode,
@@ -33,6 +33,8 @@ export interface AccountIpcDeps {
   setAppearance: (next: { theme?: ThemeMode; language?: string }) => void
   /** The configured workspace endpoint (store `workspaceEndpoint`), normalized. */
   endpoint: () => string | undefined
+  webUrl?: () => string | undefined
+  oidc?: () => boolean
   /** The window to notify when the account changes; null before it exists. */
   getWindow: () => BrowserWindow | null
   /**
@@ -61,7 +63,18 @@ export function registerAccountIpc(deps: AccountIpcDeps): AccountManager {
   const seenReplies = new Set<string>()
   const account = new AccountManager({
     endpoint: deps.endpoint,
-    openExternal: (url) => void openExternalSafely(url),
+    webUrl: deps.webUrl,
+    oidc: deps.oidc,
+    onBrowserSignIn: () => {
+      const win = deps.getWindow()
+      if (!win || win.isDestroyed()) return
+      if (win.isMinimized()) win.restore()
+      win.show()
+      if (process.platform === "darwin") app.focus({ steal: true })
+      win.focus()
+      win.webContents.send("workspace:sign-in")
+    },
+    openExternal: openExternalSafely,
     onChange: (info: AccountInfo | null) => {
       if (!info) {
         seenReplies.clear()
@@ -83,6 +96,7 @@ export function registerAccountIpc(deps: AccountIpcDeps): AccountManager {
   const host = new WorkspaceHost({
     getWindow: deps.getWindow,
     endpoint: deps.endpoint,
+    webUrl: deps.webUrl,
     session: () => account.embeddedSession(),
     // Google and GitHub cannot finish in the app, so their sign-in runs in the
     // browser and comes back over loopback — the same flow the launcher used
@@ -331,9 +345,11 @@ export function registerAccountIpc(deps: AccountIpcDeps): AccountManager {
   ipcMain.on("workspace-view:config", (event) => {
     const { theme, language } = deps.appearance()
     event.returnValue = {
-      session: host.currentSession(),
+      session: event.senderFrame && event.senderFrame === event.sender.mainFrame &&
+        host.canReceiveSession(event.sender, event.senderFrame.url) ? host.currentSession() : null,
+      authMode: deps.oidc?.() ? "oidc" : "cloud",
       apiUrl: deps.endpoint(),
-      webUrl: webBase(deps.endpoint()),
+      webUrl: webBase(deps.endpoint(), deps.webUrl?.()),
       theme,
       locale: toWorkspaceLocale(language),
       scope: host.scopeFor(event.sender),

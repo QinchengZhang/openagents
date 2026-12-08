@@ -196,6 +196,10 @@
     }
   },
   "network": {
+    "workspaceWebUrl": "工作区网页地址",
+    "workspaceWebUrlDesc": "网页与后端地址不同时填写。",
+    "workspaceAuthMode": "工作区登录方式",
+    "cloudLogin": "OpenAgents 账号",
     "mirrorGroup": "下载加速",
     "downloadRegion": "下载源",
     "downloadRegionDesc": "影响 Node.js、运行时与智能体的下载速度",

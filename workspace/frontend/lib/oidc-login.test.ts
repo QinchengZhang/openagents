@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createHash, webcrypto } from 'node:crypto';
+import { startDesktopHandoff } from './desktop-handoff';
 import { beginOidcLogin, finishOidcLogin, safeReturnPath } from './oidc-login';
 import { claimWorkspace } from './account-api';
 
@@ -27,11 +28,11 @@ beforeEach(() => {
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-async function start() {
+async function start(desktop?: Parameters<typeof beginOidcLogin>[0]) {
   fetchMock.mockResolvedValueOnce(Response.json({ data: {
     state: 'one-state', authorization_url: 'https://idp.example.test/authorize',
   } }));
-  await beginOidcLogin();
+  await beginOidcLogin(desktop);
   expect(assign).toHaveBeenCalledWith('https://idp.example.test/authorize');
 }
 
@@ -77,4 +78,44 @@ it('claims membership with both credentials in headers', async () => {
   expect(init).toMatchObject({ method: 'POST', headers: {
     Authorization: 'Bearer identity', 'X-Workspace-Token': 'workspace',
   } });
+});
+
+it('restores a bound desktop request after Keycloak and rejects a changed loopback target', async () => {
+  const state = 'X'.repeat(32);
+  const desktop = '/auth/desktop';
+  expect(safeReturnPath(desktop)).toBe('/');
+  startDesktopHandoff('?port=54000&state=' + state);
+  expect(safeReturnPath(desktop)).toBe(desktop);
+  expect(safeReturnPath(desktop + '?port=53000&state=' + state)).toBe('/');
+  window.location.href = origin + '/login?returnTo=%2Fauth%2Fdesktop';
+  await start();
+  expect(fetchMock.mock.calls[0][1].body).not.toContain(state);
+  fetchMock.mockResolvedValueOnce(Response.json({ data: {
+    session_token: 'session', email: 'sam@example.test', display_name: 'Sam', expires_at: new Date(Date.now() + 120000),
+  } }));
+  const params = new URLSearchParams({ code: 'test-code', state: 'one-state' });
+  const returned = await finishOidcLogin(params);
+  expect(returned.returnTo).toBe(desktop);
+  expect(returned.approvedDesktop).toBeNull();
+  await start();
+  fetchMock.mockImplementationOnce(async () => {
+    startDesktopHandoff('?port=54001&state=' + state);
+    return Response.json({ data: {
+      session_token: 'session', email: 'sam@example.test', expires_at: new Date(Date.now() + 120000),
+    } });
+  });
+  await expect(finishOidcLogin(params)).rejects.toThrow('Desktop sign-in request changed');
+});
+
+
+it('binds pre-login desktop approval to this exact OIDC exchange', async () => {
+  const state = 'Z'.repeat(32);
+  const desktop = startDesktopHandoff('?port=54001&state=' + state + '&protocol=oidc-v1')!;
+  window.location.href = origin + '/auth/desktop';
+  await start(desktop);
+  fetchMock.mockResolvedValueOnce(Response.json({ data: {
+    session_token: 'new-session', email: 'sam@example.test', expires_at: new Date(Date.now() + 120000),
+  } }));
+  const result = await finishOidcLogin(new URLSearchParams({ code: 'code', state: 'one-state' }));
+  expect(result.approvedDesktop).toEqual(desktop);
 });

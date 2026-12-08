@@ -132,6 +132,21 @@ export function NetworkSection({
             placeholder={t("settings.network.workspaceUrlPlaceholder")}
           />
         </Row>
+        <Row stacked label={t("settings.network.workspaceWebUrl")} desc={t("settings.network.workspaceWebUrlDesc")}>
+          <Input type="url" value={values.workspaceWebUrl}
+            placeholder="https://workspace.example.org"
+            onChange={(e) => setLocal("workspaceWebUrl", e.target.value)}
+            onBlur={(e) => { if (e.currentTarget.reportValidity()) persist("workspaceWebUrl") }} />
+        </Row>
+        <Row label={t("settings.network.workspaceAuthMode")}>
+          <Select value={values.workspaceAuthMode} onValueChange={(mode) => update("workspaceAuthMode", mode)}>
+            <SelectTrigger size="sm" className="w-52"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectGroup>
+              <SelectItem value="cloud">{t("settings.network.cloudLogin")}</SelectItem>
+              <SelectItem value="oidc">Keycloak / OIDC</SelectItem>
+            </SelectGroup></SelectContent>
+          </Select>
+        </Row>
       </SettingsCard>
 
       <SettingsCard

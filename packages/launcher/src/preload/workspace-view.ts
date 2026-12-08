@@ -40,7 +40,7 @@ declare const window: {
   }
 }
 
-const SESSION_KEY = "oa_workspace_session"
+let sessionKey = "oa_workspace_session"
 
 interface EmbeddedSession {
   token: string
@@ -51,6 +51,7 @@ interface EmbeddedSession {
 
 interface HostConfig {
   session: EmbeddedSession | null
+  authMode: "oidc" | "cloud"
   apiUrl?: string
   webUrl?: string
   theme: "light" | "dark" | "system"
@@ -66,6 +67,11 @@ let config: HostConfig | null = null
 try {
   config = ipcRenderer.sendSync("workspace-view:config") as HostConfig
 
+  if (config?.authMode) {
+    contextBridge.exposeInMainWorld("__OA_DESKTOP_AUTH_MODE__", config.authMode)
+    if (config.authMode === "oidc") sessionKey = "oa_oidc_workspace_session"
+  }
+
   // Only when configured: the bundle's own default is the hosted endpoint, and
   // overriding it with the same value would just be noise.
   if (config?.apiUrl) contextBridge.exposeInMainWorld("__OA_API_URL__", config.apiUrl)
@@ -78,7 +84,7 @@ try {
   // Main destroys this view and wipes its storage whenever the account ends,
   // so a view that exists always belongs to a signed-in account.
   if (config?.session) {
-    window.localStorage.setItem(SESSION_KEY, JSON.stringify(config.session))
+    window.localStorage.setItem(sessionKey, JSON.stringify(config.session))
   }
 
   // next-themes reads this key as it initialises. Writing it here rather than
@@ -97,7 +103,7 @@ try {
  */
 ipcRenderer.on("workspace-view:session", (_e, session: EmbeddedSession) => {
   try {
-    window.localStorage.setItem(SESSION_KEY, JSON.stringify(session))
+    window.localStorage.setItem(sessionKey, JSON.stringify(session))
   } catch {
     /* The page's own copy is still updated through onSession. */
   }

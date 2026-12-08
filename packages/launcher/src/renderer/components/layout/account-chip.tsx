@@ -18,6 +18,9 @@ export function AccountChip(): React.JSX.Element | null {
   const [confirming, setConfirming] = useState(false)
   if (!account) return null
 
+  const label = account.email.toLowerCase().endsWith("@oidc.invalid")
+    ? account.displayName || t("account.menuLabel") : account.email
+
   // The page below asks, in the same dialog as its own Sign out. Only when it
   // is not on screen to ask (still loading, failed) does the launcher ask here.
   const signOut = async (): Promise<void> => {
@@ -28,9 +31,9 @@ export function AccountChip(): React.JSX.Element | null {
   return (
     <div className="titlebar-no-drag flex min-w-0 items-center gap-2" data-testid="account-chip">
       <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
-        {(account.email[0] || "?").toUpperCase()}
+        {(label[0] || "?").toUpperCase()}
       </span>
-      <span className="max-w-48 truncate text-sm text-muted-foreground" title={account.email}>{account.email}</span>
+      <span className="max-w-48 truncate text-sm text-muted-foreground" title={label}>{label}</span>
       <Button variant="ghost" size="icon-xs" className="shrink-0" aria-label={t("account.signOut")} title={t("account.signOut")}
         data-testid="account-sign-out" onClick={() => void signOut()}>
         <LogOut />
@@ -38,7 +41,7 @@ export function AccountChip(): React.JSX.Element | null {
       <ConfirmDialog
         open={confirming}
         title={t("account.signOutConfirm.title")}
-        description={t("account.signOutConfirm.detail", { email: account.email })}
+        description={t("account.signOutConfirm.detail", { email: label })}
         confirmLabel={t("account.signOut")}
         onConfirm={() => {
           setConfirming(false)

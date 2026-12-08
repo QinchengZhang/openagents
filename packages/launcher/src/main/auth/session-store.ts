@@ -17,6 +17,8 @@ import { app, safeStorage } from "electron"
  *    renewed in the background (see firebase-rest.ts).
  */
 export interface AccountSession {
+  /** API, web origin and login mode that issued this credential. */
+  deployment?: string
   kind: "workspace" | "firebase"
   token: string
   email: string

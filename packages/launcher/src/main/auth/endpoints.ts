@@ -1,18 +1,9 @@
 /**
  * Where the account half of the app talks to.
  *
- * Three hosts. Two are derived from the single endpoint the user can configure
- * (Settings → workspace endpoint), so a self-hosted deployment moves both at
- * once; the third is where accounts live:
- *
- *   api      workspace-endpoint.openagents.org  REST (sessions, memberships)
- *   web      workspace.openagents.org           the workspace pages
- *   login    openagents.org                     the sign-in page, which the
- *                                               launcher now opens INSIDE the
- *                                               app rather than in a browser
- *   account  endpoint.openagents.org            where accounts actually live:
- *                                               email+password, and the handoff
- *                                               token that opens a workspace
+ * The workspace API and Web UI can use separate origins. Browser sign-in opens
+ * /auth/desktop on the Web origin. Cloud account forms use the account service;
+ * a deployment configured for OIDC handles credentials in the browser instead.
  *
  * The renderer has the same web/api mapping in `lib/workspace-urls.ts`; main
  * cannot import it (different tsconfig root) so the rule is spelled out again
@@ -66,10 +57,21 @@ export function apiBase(configured?: string): string {
  * served from somewhere unrelated to its API — a preview deployment, or a
  * local dev server being pointed at the hosted backend.
  */
-export function webBase(configured?: string): string {
-  const override = process.env.OPENAGENTS_WORKSPACE_WEB_BASE
+export function webBase(configured?: string, configuredWeb?: string): string {
+  const override = configuredWeb || process.env.OPENAGENTS_WORKSPACE_WEB_BASE
   if (override) return override.replace(/\/$/, "")
   return apiBase(configured)
     .replace("workspace-endpoint.", "workspace.")
     .replace(/\/v1$/, "")
+}
+
+/** A desktop login credential may cross the network only over TLS or loopback. */
+export function isOidcOrigin(value: string | undefined): boolean {
+  if (!value) return false
+  try {
+    const url = new URL(value)
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+    return !url.username && !url.password && !url.search && !url.hash && url.pathname === "/" &&
+      (url.protocol === "https:" || (local && url.protocol === "http:"))
+  } catch { return false }
 }

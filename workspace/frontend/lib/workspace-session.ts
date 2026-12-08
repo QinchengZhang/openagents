@@ -80,8 +80,11 @@ export function loadWorkspaceSession(): WorkspaceSession | null {
 
 /** Serialize sign-in, sign-out, and renewal across tabs. A late renewal can
  * only replace or invalidate the exact credential that it sent to the API. */
-export async function updateOidcWorkspaceSession(next: WorkspaceSession | null, source?: WorkspaceSession): Promise<boolean> {
+export async function updateOidcWorkspaceSession(next: WorkspaceSession | null, source?: WorkspaceSession | null): Promise<boolean> {
   const update = () => {
+    // A desktop login approved before SSO may only complete automatically if
+    // another tab has not signed in while the user was at the provider.
+    if (source === null && loadWorkspaceSession()) return false;
     if (source) {
       const stored = readStoredSession();
       if (stored?.token !== source.token || stored.oidcLoginId !== source.oidcLoginId) return false;

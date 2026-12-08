@@ -42,6 +42,7 @@ interface AccountState {
   /** False until the first read from main lands — not "no account". */
   ready: boolean
   signingIn: boolean
+  oidc: boolean
   /** Last failure, for the surface that asked. Cleared by the next attempt. */
   error: string | null
   /**
@@ -84,6 +85,7 @@ export const useAccountStore = create<AccountState>((set, get) => ({
   workspaceTargetSignal: 0,
   ready: false,
   signingIn: false,
+  oidc: false,
   error: null,
 
   // The view is only hidden, never destroyed: coming back should be instant,
@@ -156,7 +158,8 @@ export const useAccountStore = create<AccountState>((set, get) => ({
       showGlobalToast(accountError(message, i18n.t.bind(i18n)), "error")
     })
     try {
-      set({ account: await window.api.getAccount() })
+      const [account, authMode] = await Promise.all([window.api.getAccount(), window.api.getSetting?.("workspaceAuthMode")])
+      set({ account, oidc: authMode === "oidc" })
     } catch (err) {
       console.error("getAccount failed:", err)
     } finally {

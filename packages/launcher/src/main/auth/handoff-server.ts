@@ -62,6 +62,7 @@ export interface Handoff {
  */
 export async function startHandoffServer(
   webOrigin: string,
+  oidc = false,
 ): Promise<Handoff> {
   const state = crypto.randomBytes(24).toString("base64url")
   let settle: ((r: HandoffResult) => void) | null = null
@@ -71,12 +72,18 @@ export async function startHandoffServer(
     fail = reject
   })
 
+  let challenged = false
+  let completed = false
   const server = http.createServer((req, res) => {
+    if (oidc && req.headers.origin !== webOrigin) {
+      res.writeHead(403).end()
+      return
+    }
     // Same-origin rules apply to the browser's fetch, not to us: the callback
     // page can only read our reply if we name it here.
     res.setHeader("Access-Control-Allow-Origin", webOrigin)
     res.setHeader("Access-Control-Allow-Headers", "Content-Type")
-    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS")
+    res.setHeader("Access-Control-Allow-Methods", oidc ? "GET, POST, OPTIONS" : "POST, OPTIONS")
     // Chrome's Private Network Access check: a public https page reaching a
     // loopback address must be granted it explicitly, or the preflight is
     // blocked and the POST never arrives. Without this the sign-in falls all
@@ -90,6 +97,16 @@ export async function startHandoffServer(
       res.writeHead(204).end()
       return
     }
+    if (oidc && req.method === "GET" && req.url === "/desktop-auth/challenge") {
+      challenged = true
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ state }))
+      return
+    }
+    if (oidc && (req.method !== "POST" || req.url !== "/desktop-auth" || !challenged ||
+        req.headers["content-type"]?.split(";")[0] !== "application/json")) {
+      res.writeHead(400).end()
+      return
+    }
     if (!req.url?.startsWith("/desktop-auth")) {
       res.writeHead(404).end()
       return
@@ -98,13 +115,14 @@ export async function startHandoffServer(
     readBody(req)
       .then((body) => {
         const payload = parsePayload(req.url || "", body)
-        if (!payload || payload.state !== state) {
+        if (completed || !payload || payload.state !== state || (oidc && !validOidcResult(payload))) {
           // A wrong state is either a stale tab or something else on this
           // machine probing the port. Say nothing useful either way.
           res.writeHead(400, { "Content-Type": "application/json" })
           res.end(JSON.stringify({ ok: false }))
           return
         }
+        completed = true
         respondOk(req, res)
         settle?.({
           session: payload.session,
@@ -132,6 +150,7 @@ export async function startHandoffServer(
     if (closed) return
     closed = true
     clearTimeout(timer)
+    fail?.(new Error("SIGN_IN_CANCELLED"))
     server.close()
   }
   // A rejection nobody is listening for yet would be an unhandled rejection.
@@ -192,6 +211,14 @@ async function readBody(req: http.IncomingMessage): Promise<string> {
 
 interface Payload extends HandoffResult {
   state?: string
+}
+
+function validOidcResult(payload: Payload): boolean {
+  if (typeof payload.error === "string" && payload.error) return true
+  const s = payload.session
+  return !!s && typeof s.token === "string" && !!s.token && typeof s.email === "string" && !!s.email &&
+    (s.displayName == null || typeof s.displayName === "string") && Number.isFinite(s.expiresAt) &&
+    s.expiresAt > Date.now() / 1000
 }
 
 /**

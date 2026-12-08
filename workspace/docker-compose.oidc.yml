@@ -9,7 +9,7 @@ services:
       OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-true}
       WORKSPACE_SESSION_SECRET: ${WORKSPACE_SESSION_SECRET:?Set a random workspace session signing key}
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:?Set the public frontend origin}
-      CORS_ORIGINS: ${FRONTEND_BASE_URL}
+      CORS_ORIGINS: "${FRONTEND_BASE_URL},openagents://workspace"
       PUBLIC_API_BASE: ${API_URL:?Set the public API origin}
       WORKSPACE_ENDPOINT: ${API_URL}
       HUB_PUBLIC_BASE: ${API_URL}
