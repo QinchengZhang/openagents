@@ -12,6 +12,8 @@ const WEB_ONLY = new Set([
   '/login', // the launcher signs in through central login
   '/auth/callback',
   '/auth/desktop',
+  '/auth/oidc/callback', // self-hosted web login
+  '/claim', // claim a workspace with a self-hosted web account
   '/oauth/authorize', // third-party OAuth consent
   '/share/artifact/:token', // public links opened by people outside the app
   '/share/file/:token',
