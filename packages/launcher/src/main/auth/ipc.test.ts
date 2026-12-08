@@ -31,6 +31,7 @@ vi.mock("electron", () => ({
   },
 }))
 vi.mock("../web-security", () => ({ openExternalSafely: vi.fn() }))
+vi.mock("./macos-focus", () => ({ recoverMacSignInFocus: vi.fn() }))
 vi.mock("../notifications", () => ({ pushNotification: fakes.pushNotification }))
 vi.mock("./account", () => ({
   AccountManager: class {

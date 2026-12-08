@@ -11,6 +11,7 @@ import { openExternalSafely } from "../web-security"
 import { WorkspaceHost, type ViewBounds } from "../workspace-host"
 import { popupWorkspaceTabContextMenu, popupWorkspaceTabMenu } from "../workspace-tab-menu"
 import { AccountManager, type AccountWorkspace } from "./account"
+import { recoverMacSignInFocus } from "./macos-focus"
 import { webBase } from "./endpoints"
 import type { AccountInfo } from "./session-store"
 import type { NodeStatus } from "../agent-manager"
@@ -70,7 +71,12 @@ export function registerAccountIpc(deps: AccountIpcDeps): AccountManager {
       if (!win || win.isDestroyed()) return
       if (win.isMinimized()) win.restore()
       win.show()
-      if (process.platform === "darwin") app.focus({ steal: true })
+      if (process.platform === "darwin") {
+        if (app.dock && !app.dock.isVisible()) void app.dock.show()
+        app.focus({ steal: true })
+        const token = account.embeddedSession()?.token
+        recoverMacSignInFocus(win, () => !!token && account.embeddedSession()?.token === token)
+      }
       win.focus()
       win.webContents.send("workspace:sign-in")
     },
