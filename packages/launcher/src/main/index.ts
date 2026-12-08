@@ -99,6 +99,7 @@ import {
   serveWorkspaceBundle,
 } from "./workspace-bundle"
 import { createWorkspaceBundleUpdater, type WorkspaceBundleUpdater } from "./bundle-ota"
+import { FOCUS_EXISTING_ONLY } from "./auth/macos-focus"
 import { normalizeWorkspaceEndpoint } from "./agents/env-normalize"
 import { attachRendererLogging, rendererLogPath } from "./renderer-log"
 import { crashLoopGuard, startStallWatchdog } from "./responsiveness"
@@ -137,6 +138,10 @@ import {
   pinnedNodeVersion,
 } from "./bootstrap/node-version"
 import { finishCarryOver, upgradeNodejs } from "./bootstrap/node-upgrade"
+
+// LaunchServices normally reopens the existing process. If it starts this
+// executable as the original app is quitting, never open another profile.
+if (process.platform === "darwin" && process.argv.includes(FOCUS_EXISTING_ONLY)) process.exit(0)
 
 function execFileAsync(
   file: string,
