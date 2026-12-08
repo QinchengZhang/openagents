@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import time
+from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -11,8 +12,9 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from app import firebase_auth
-from app.models import OidcIdentity, User, WorkspaceMembership
+from app.models import OidcIdentity, User, Workspace, WorkspaceCollaborator, WorkspaceInvite, WorkspaceMembership
 from app.routers import oidc
+from app.services.hub_auth import acting_authorization
 
 
 ISSUER = "https://identity.example/realms/workspace"
@@ -27,6 +29,7 @@ def provider(monkeypatch):
     for name, value in {
         "OIDC_ISSUER": ISSUER, "OIDC_CLIENT_ID": "workspace", "OIDC_CLIENT_SECRET": "test-client",
         "WORKSPACE_SESSION_SECRET": "test-session-secret-for-workspace-sign-ins",
+        "OIDC_REQUIRE_VERIFIED_EMAIL": True,
         "FRONTEND_BASE_URL": "https://workspace.example",
     }.items():
         monkeypatch.setattr(oidc.config, name, value)
@@ -57,6 +60,8 @@ def provider(monkeypatch):
                 "iat": now, "exp": now + 60, "email": "Owner@example.org",
                 "email_verified": True, "name": "My account", **settings["claims"],
             }
+            for field in settings.get("omit", []):
+                claims.pop(field, None)
             token = jwt.encode(claims, settings.get("signing_key", private_key), algorithm="RS256",
                                headers={"kid": "local-key"})
             return httpx.Response(200, json={"id_token": token})
@@ -76,6 +81,8 @@ def start(client, provider):
     assert query["response_type"] == ["code"]
     assert query["code_challenge"] == [CHALLENGE]
     assert query["code_challenge_method"] == ["S256"]
+    expected_scope = "openid profile email" if oidc.config.OIDC_REQUIRE_VERIFIED_EMAIL else "openid profile"
+    assert query["scope"] == [expected_scope]
     provider["codes"]["one-code"] = query["nonce"][0]
     return {"code": "one-code", "state": data["state"], "code_verifier": VERIFIER}
 
@@ -109,6 +116,7 @@ def test_claim_and_renew(client, db, provider):
 
 @pytest.mark.parametrize("claims", [
     {"email_verified": False}, {"email_verified": "true"}, {"email": "visitor@guest.invalid"},
+    {"email": "spoof@OIDC.INVALID"},
     {"iss": "https://other.example"}, {"aud": "another-client"}, {"nonce": "a-different-login"},
     {"aud": ["workspace", "other"]}, {"aud": ["workspace", "other"], "azp": "workspace"}, {"azp": "other"}, {"exp": 1},
 ])
@@ -192,3 +200,87 @@ def test_deleted_identity_session_cannot_recreate_or_use_reassigned_email(client
     assert client.get("/v1/account/workspaces", headers=old).status_code == 401
     assert client.delete("/v1/account", headers=old).status_code == 401
     assert client.post("/v1/auth/session/renew", headers=old).status_code == 401
+
+
+def test_username_only_login_claim_and_renew_without_email(client, db, provider, monkeypatch):
+    monkeypatch.setattr(oidc.config, "OIDC_REQUIRE_VERIFIED_EMAIL", False)
+    provider["omit"] = ["email", "email_verified", "name"]
+    provider["claims"]["preferred_username"] = "alice"
+    workspace = client.post("/v1/workspaces", json={"name": "Unclaimed workspace"}).json()["data"]
+    session = exchange(client, start(client, provider)).json()["data"]
+    assert session["display_name"] == "alice"
+    assert session["email"].endswith("@oidc.invalid")
+    user = db.query(User).filter_by(email=session["email"]).one()
+    assert user.email_verified_at is None
+    auth = {"Authorization": "Bearer " + session["session_token"]}
+    path = "/v1/workspaces/" + workspace["slug"]
+    assert client.post(path + "/claim", headers=auth).status_code == 403
+    assert client.post(path + "/claim", headers={**auth, "X-Workspace-Token": workspace["token"]}).status_code == 200
+    renewed = client.post("/v1/auth/session/renew", headers=auth).json()["data"]["session_token"]
+    claims = firebase_auth.verify_identity_claims(renewed)
+    assert claims["user_id"] == user.id
+    assert claims["email_verified"] is False
+    assert client.get(path + "/me", headers={"Authorization": "Bearer " + renewed}).json()["data"]["role"] == "owner"
+    hub = client.get(path + "/me", headers={"Authorization": acting_authorization(user)})
+    assert hub.json()["data"]["role"] == "owner"
+
+    # New grants via a real email cannot be inherited later, even after switching modes.
+    monkeypatch.setattr(oidc.config, "OIDC_REQUIRE_VERIFIED_EMAIL", True)
+    assert firebase_auth.verify_workspace_session(renewed) is None
+    assert firebase_auth.renew_workspace_session(renewed) is None
+    assert exchange(client, start(client, provider)).status_code == 401
+    provider["omit"] = []
+    strict = exchange(client, start(client, provider)).json()["data"]
+    assert strict["email"] == session["email"]
+    assert firebase_auth.verify_workspace_session(strict["session_token"])["user_id"] == user.id
+    assert db.query(User).one().email_verified_at is None
+
+
+@pytest.mark.parametrize("provider_verified", [False, True])
+def test_username_only_ignores_provider_address_for_permissions(client, db, provider, monkeypatch, provider_verified):
+    monkeypatch.setattr(oidc.config, "OIDC_REQUIRE_VERIFIED_EMAIL", False)
+    email = "other-person@example.org"
+    workspace = client.post("/v1/workspaces", json={"name": "Existing grants"}).json()["data"]
+    wid = workspace["workspaceId"]
+    db.get(Workspace, wid).creator_email = email
+    invited = User(email=email)
+    db.add(invited)
+    db.flush()
+    db.add_all([
+        WorkspaceMembership(workspace_id=wid, user_id=invited.id, role="owner"),
+        WorkspaceCollaborator(workspace_id=wid, email=email, role="editor"),
+        WorkspaceInvite(workspace_id=wid, email=email, token="address-bound-invite",
+                        expires_at=datetime.now(timezone.utc) + timedelta(days=1)),
+    ])
+    db.commit()
+    provider["claims"].update(email=email, email_verified=provider_verified)
+    signed_in = exchange(client, start(client, provider)).json()["data"]
+    auth = {"Authorization": "Bearer " + signed_in["session_token"]}
+    identity = db.get(OidcIdentity, (ISSUER, "subject-1"))
+    assert identity.user_id != invited.id
+    assert db.get(User, identity.user_id).email_verified_at is None
+    assert signed_in["email"].endswith("@oidc.invalid")
+    path = "/v1/workspaces/" + workspace["slug"]
+    assert client.get(path, headers=auth).status_code in (401, 403)
+    assert client.post(path + "/claim", headers={**auth, "X-Workspace-Token": workspace["token"]}).status_code == 403
+    assert client.post("/v1/invites/address-bound-invite/accept", headers=auth).status_code == 403
+    listed = client.get("/v1/account/workspaces", headers=auth).json()["data"]
+    assert all(item["workspaceId"] != wid for item in listed)
+    assert db.get(WorkspaceMembership, (wid, identity.user_id)) is None
+    provider["claims"]["sub"] = "subject-2"
+    other = exchange(client, start(client, provider)).json()["data"]
+    assert other["email"] != signed_in["email"]
+
+
+def test_existing_bound_account_survives_switch_to_usernames(client, db, provider, monkeypatch):
+    original = exchange(client, start(client, provider)).json()["data"]
+    user_id = firebase_auth.verify_workspace_session(original["session_token"])["user_id"]
+    monkeypatch.setattr(oidc.config, "OIDC_REQUIRE_VERIFIED_EMAIL", False)
+    assert firebase_auth.verify_workspace_session(original["session_token"]) is None
+    provider["claims"].update(email="someone-else@example.org", email_verified=False)
+    current = exchange(client, start(client, provider)).json()["data"]
+    assert current["email"] == original["email"]
+    claims = firebase_auth.verify_workspace_session(current["session_token"])
+    assert claims["user_id"] == user_id
+    assert claims["email_verified"] is False
+    assert db.query(User).one().email == original["email"]

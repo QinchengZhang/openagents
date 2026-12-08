@@ -1,5 +1,6 @@
 'use client';
 
+import { isOidcAccountKey } from '@/lib/account-label';
 import { useEffect, useRef, useState } from 'react';
 import { Camera, LogIn, Trash2 } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
@@ -211,9 +212,9 @@ export default function ProfileSettingsPage() {
         />
       </SettingsCard>
 
-      <SettingsCard title={t('profile.emailTitle')} description={t('profile.emailHint')}>
+      {!isOidcAccountKey(profile.email) && <SettingsCard title={t('profile.emailTitle')} description={t('profile.emailHint')}>
         <Input aria-label={t('profile.emailTitle')} value={profile.email} readOnly disabled className="max-w-sm" />
-      </SettingsCard>
+      </SettingsCard>}
       {idToken && <PublicProfileCard key={profile.email} idToken={idToken} displayName={profile.displayName ?? ''} />}
     </div>
   );

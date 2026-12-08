@@ -429,6 +429,7 @@ class TestAppleVerificationReal:
             pytest.param(_hs256_with_public_key, id="hs256-alg-confusion"),
             pytest.param(lambda: _apple_token(exp=None), id="no-exp"),
             pytest.param(lambda: _apple_token(email=None), id="no-email"),
+            pytest.param(lambda: _apple_token(email="owner@OIDC.INVALID"), id="internal-oidc-address"),
         ],
     )
     def test_rejected(self, apple_env, verify, token_factory):

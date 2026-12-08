@@ -1,5 +1,6 @@
 'use client';
 
+import { accountLabel } from '@/lib/account-label';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LogIn, Mail, UserPlus } from 'lucide-react';
@@ -139,7 +140,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
             {t('invitePage.join', { workspace: peek.workspaceName })}
           </Button>
           <p className="text-xs text-muted-foreground">
-            {t('invitePage.signedInAs', { email: user.email })}{' '}
+            {t('invitePage.signedInAs', { email: accountLabel(user, t('userMenu.account')) })}{' '}
             <Button
               type="button"
               mode="link"

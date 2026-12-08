@@ -37,6 +37,12 @@ def test_claims_use_one_sdk_verification_even_outside_http(sdk):
     sdk.assert_called_once_with("token", check_revoked=False)
 
 
+def test_firebase_cannot_assert_internal_oidc_address(sdk):
+    sdk.return_value["email"] = "account@OIDC.INVALID"
+    assert fa.verify_firebase_claims("token") is None
+    assert fa.verify_firebase_token("token") is None
+
+
 def test_provider_photo_reaches_the_workspace_roster_without_replacing_custom_photos(client, workspace, db, sdk):
     photo = "https://lh3.googleusercontent.com/provider-photo"
     sdk.return_value = {**sdk.return_value, "picture": photo}

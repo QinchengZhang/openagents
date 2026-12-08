@@ -1,5 +1,6 @@
 'use client';
 
+import { accountLabel } from '@/lib/account-label';
 import LoginPage from './login/page';
 import { SELF_HOSTED_OIDC } from '@/lib/oidc-mode';
 import { goToCentralLogout } from '@/lib/auth-redirects';
@@ -235,11 +236,11 @@ const AUTO_ENTER_STALL_MS = 8_000;
 
 function MembershipHome({
   idToken,
-  userEmail,
+  accountName,
   onSignOut,
 }: {
   idToken: string;
-  userEmail: string;
+  accountName: string;
   onSignOut: () => Promise<void>;
 }) {
   const router = useRouter();
@@ -365,7 +366,7 @@ function MembershipHome({
   const handleSignOut = async () => {
     const ok = await confirm({
       title: t('userMenu.signOutTitle'),
-      description: t('userMenu.signOutDescriptionWithEmail', { email: userEmail }),
+      description: t('userMenu.signOutDescriptionWithEmail', { email: accountName }),
       confirmText: t('userMenu.signOut'),
       destructive: true,
     });
@@ -426,9 +427,9 @@ function MembershipHome({
                 className="size-7 rounded-full border-2 border-black flex items-center justify-center text-white text-xs font-bold"
                 style={{ background: `linear-gradient(135deg, ${BRAND.blue}, ${BRAND.teal})` }}
               >
-                {(userEmail[0] || '?').toUpperCase()}
+                {(accountName[0] || '?').toUpperCase()}
               </div>
-              <span className="text-sm text-neutral-600 hidden sm:inline">{userEmail}</span>
+              <span className="text-sm text-neutral-600 hidden sm:inline">{accountName}</span>
             </div>
             <button
               onClick={handleSignOut}
@@ -589,6 +590,7 @@ function SignInGate({ signIn }: { signIn: () => Promise<void> }) {
 
 export default function HomePage() {
   const oa = useOpenAgentsAuth();
+  const t = useT();
 
   // Wait for auth/domain to resolve before deciding what to render. Both
   // `loading` and `isOpenAgentsDomain` start at their defaults and are set in a
@@ -600,7 +602,7 @@ export default function HomePage() {
   // On the OpenAgents-hosted app, `/` is the enforced-login Membership Home.
   if (oa.isOpenAgentsDomain) {
     if (!oa.user || !oa.idToken) return SELF_HOSTED_OIDC ? <LoginPage /> : <SignInGate signIn={oa.signIn} />;
-    return <MembershipHome idToken={oa.idToken} userEmail={oa.user.email} onSignOut={oa.signOut} />;
+    return <MembershipHome idToken={oa.idToken} accountName={accountLabel(oa.user, t('userMenu.account'))} onSignOut={oa.signOut} />;
   }
 
   // Self-hosted workspaces accept an existing token without a hosted account.

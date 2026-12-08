@@ -1,5 +1,6 @@
 'use client';
 
+import { accountLabel, isOidcAccountKey } from '@/lib/account-label';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useRouter } from 'next/navigation';
@@ -80,6 +81,7 @@ export function UserMenu({ side, align = 'end', variant = 'icon' }: UserMenuProp
     THEME_OPTIONS.find((option) => option.value === activeTheme) ?? THEME_OPTIONS[0];
   const ActiveThemeIcon = activeThemeOption.icon;
 
+  const label = user ? accountLabel(user, t('userMenu.account')) : t('userMenu.account');
   const isOwnedByUser = workspace && user && workspace.creatorEmail === user.email;
 
   const handleCopyToken = async () => {
@@ -118,7 +120,7 @@ export function UserMenu({ side, align = 'end', variant = 'icon' }: UserMenuProp
     const ok = await confirm({
       title: t('userMenu.signOutTitle'),
       description: user
-        ? t('userMenu.signOutDescriptionWithEmail', { email: user.email })
+        ? t('userMenu.signOutDescriptionWithEmail', { email: label })
         : t('userMenu.signOutDescription'),
       confirmText: t('userMenu.signOut'),
       destructive: true,
@@ -128,8 +130,8 @@ export function UserMenu({ side, align = 'end', variant = 'icon' }: UserMenuProp
 
   // The row names the person: their display name over their email, or just
   // the email when that is all we have. Signed out, the local identity's name.
-  const rowName = user ? user.displayName || user.email : currentUser.name || t('userMenu.account');
-  const rowEmail = user && user.displayName && user.displayName !== user.email ? user.email : '';
+  const rowEmail = user?.displayName && user.displayName !== user.email && !isOidcAccountKey(user.email) ? user.email : '';
+  const rowName = user ? (rowEmail ? user.displayName : label) : currentUser.name || label;
 
   const menu = (
       <DropdownMenu>
@@ -149,13 +151,13 @@ export function UserMenu({ side, align = 'end', variant = 'icon' }: UserMenuProp
             </SidebarMenuButton>
           </DropdownMenuTrigger>
         ) : (
-          <WithTooltip label={user?.email || t('userMenu.account')}>
+          <WithTooltip label={label}>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon"
                 data-tour="user-menu"
-                aria-label={user?.email || t('userMenu.account')}
+                aria-label={label}
                 className="rounded-full text-muted-foreground"
               >
                 {user ? (
@@ -173,7 +175,7 @@ export function UserMenu({ side, align = 'end', variant = 'icon' }: UserMenuProp
             <>
               <DropdownMenuGroup>
               <DropdownMenuLabel className="flex flex-col gap-0.5">
-                <span className="truncate text-sm font-medium">{user.email}</span>
+                <span className="truncate text-sm font-medium">{label}</span>
                 {isOwnedByUser && (
                   <span className="flex items-center gap-1 text-xs font-normal text-success">
                     <Shield className="size-3" /> {t('userMenu.ownsWorkspace')}

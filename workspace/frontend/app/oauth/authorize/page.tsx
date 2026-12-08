@@ -1,5 +1,6 @@
 'use client';
 
+import { accountLabel } from '@/lib/account-label';
 import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Check, LogIn, ShieldAlert } from 'lucide-react';
@@ -60,7 +61,7 @@ function Consent() {
   } else {
     body = (
       <div className="space-y-5">
-        <p className="text-sm">{t('hubApps.consentLead', { name: clientName, email: user.email || '' })}</p>
+        <p className="text-sm">{t('hubApps.consentLead', { name: clientName, email: accountLabel(user, t('userMenu.account')) })}</p>
         <ul className="space-y-2 text-sm">
           {[t('hubApps.consentSee'), t('hubApps.consentStart')].map((line) => (
             <li key={line} className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-primary" />{line}</li>

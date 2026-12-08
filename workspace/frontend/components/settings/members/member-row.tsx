@@ -1,5 +1,6 @@
 'use client';
 
+import { accountLabel, isOidcAccountKey } from '@/lib/account-label';
 import { Trash2 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -27,22 +28,24 @@ export function MemberRow({
   onRemove: () => void;
 }) {
   const t = useT();
+  const internal = isOidcAccountKey(m.email);
+  const name = internal ? accountLabel(m, t('userMenu.account')) : m.displayName || m.email;
   return (
     <Item size="sm">
       <ItemMedia>
         <Avatar>
           {m.avatarUrl && <AvatarImage src={m.avatarUrl} alt="" />}
           <AvatarFallback className="text-xs font-semibold">
-            {(m.displayName || m.email)[0]?.toUpperCase()}
+            {name[0]?.toUpperCase()}
           </AvatarFallback>
         </Avatar>
       </ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle>
-          <span className="truncate">{m.displayName || m.email}</span>
+          <span className="truncate">{name}</span>
           {isSelf && <span className="text-xs font-normal text-muted-foreground">({t('admin.you')})</span>}
         </ItemTitle>
-        {m.displayName && <ItemDescription className="line-clamp-1 text-xs">{m.email}</ItemDescription>}
+        {m.displayName && !internal && <ItemDescription className="line-clamp-1 text-xs">{m.email}</ItemDescription>}
       </ItemContent>
       <ItemActions>
         {editable ? (

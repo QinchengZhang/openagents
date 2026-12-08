@@ -1,5 +1,6 @@
 'use client';
 
+import { accountLabel } from '@/lib/account-label';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -42,7 +43,7 @@ export function WorkspaceLoadError({ status, onRetry }: {
       <EmptyDescription>{body}</EmptyDescription>
     </EmptyHeader>
     <EmptyContent>
-      {accessError && user?.email && <p>{t('workspaceGate.currentAccount', { email: user.email })}</p>}
+      {accessError && user?.email && <p>{t('workspaceGate.currentAccount', { email: accountLabel(user, t('userMenu.account')) })}</p>}
       {signInFailed && <p className="text-destructive">{t('workspaceGate.googleAuthFailed')}</p>}
       <div className="flex flex-wrap justify-center gap-2">
         {accessError && <Button onClick={chooseAccount} disabled={signingIn}>

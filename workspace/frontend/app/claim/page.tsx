@@ -1,4 +1,5 @@
 'use client';
+import { accountLabel } from '@/lib/account-label';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -42,7 +43,7 @@ export default function ClaimWorkspacePage() {
   return <main className="flex min-h-screen items-center justify-center bg-background p-6">
     <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-4">
       <h1 className="text-xl font-semibold">{t('oidc.claimWorkspace')}</h1>
-      <p className="text-sm text-muted-foreground">{t('oidc.claimAs', { email: user.email })}</p>
+      <p className="text-sm text-muted-foreground">{t('oidc.claimAs', { email: accountLabel(user, t('userMenu.account')) })}</p>
       <label htmlFor="claim-token">{t('workspaceGate.tokenLabel')}</label>
       <Input id="claim-token" type="password" autoComplete="off" value={token} required
         onChange={(event) => setToken(event.target.value)} disabled={busy} />

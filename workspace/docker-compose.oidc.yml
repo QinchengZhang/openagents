@@ -6,6 +6,7 @@ services:
       OIDC_ISSUER: ${OIDC_ISSUER:?Set the public issuer reachable by the backend and browsers}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?Set the confidential client ID}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?Set the OIDC client secret}
+      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-true}
       WORKSPACE_SESSION_SECRET: ${WORKSPACE_SESSION_SECRET:?Set a random workspace session signing key}
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:?Set the public frontend origin}
       CORS_ORIGINS: ${FRONTEND_BASE_URL}

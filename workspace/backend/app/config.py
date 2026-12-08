@@ -24,6 +24,9 @@ class Config:
     OIDC_ISSUER: str = os.environ.get("OIDC_ISSUER", "").strip()
     OIDC_CLIENT_ID: str = os.environ.get("OIDC_CLIENT_ID", "").strip()
     OIDC_CLIENT_SECRET: str = os.environ.get("OIDC_CLIENT_SECRET", "")
+    OIDC_REQUIRE_VERIFIED_EMAIL: bool = (
+        os.environ.get("OIDC_REQUIRE_VERIFIED_EMAIL", "true").strip().lower() not in ("false", "0", "no")
+    )
 
     # Firebase (used for user login on workspace.openagents.org).
     #

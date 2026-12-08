@@ -91,6 +91,11 @@ def _init_firebase() -> bool:
         return False
 
 
+def is_oidc_internal_email(email: str) -> bool:
+    """Local address for a subject-only account. External providers cannot assert it."""
+    return isinstance(email, str) and email.strip().lower().endswith("@oidc.invalid")
+
+
 @request_cached
 def _verified_firebase_token(token: str) -> Optional[dict]:
     """One SDK verification supplies both email and the other identity claims."""
@@ -100,8 +105,8 @@ def _verified_firebase_token(token: str) -> Optional[dict]:
     try:
         from firebase_admin import auth
         decoded = auth.verify_id_token(token, check_revoked=False)
-        if not decoded.get("email"):
-            logger.warning("firebase_auth: Token valid but no email claim")
+        if not decoded.get("email") or is_oidc_internal_email(decoded["email"]):
+            logger.warning("firebase_auth: Token has no usable provider email")
             return None
         return decoded
     except Exception as e:
@@ -169,8 +174,8 @@ def verify_apple_token(token: str) -> Optional[str]:
             options={"require": ["exp", "iss", "aud"]},
         )
         email = decoded.get("email")
-        if not email:
-            logger.warning("firebase_auth: Apple token valid but no email claim")
+        if not email or is_oidc_internal_email(email):
+            logger.warning("firebase_auth: Apple token has no usable provider email")
             return None
         logger.info("firebase_auth: Verified Apple token for %s", email)
         return email
@@ -208,6 +213,8 @@ def _session_signing_key():
     # Isolate sessions issued before an operator switched identity providers.
     if config.OIDC_ISSUER:
         context = ("openagents/workspace-session/" + config.OIDC_ISSUER).encode()
+        if not config.OIDC_REQUIRE_VERIFIED_EMAIL:
+            context += b"\0subject-only"
         return hmac.digest(config.WORKSPACE_SESSION_SECRET.encode(), context, "sha256")
     return config.WORKSPACE_SESSION_SECRET
 
@@ -474,7 +481,7 @@ def verify_apple_claims(token: str) -> Optional[dict]:
             options={"require": ["exp", "iss", "aud"]},
         )
         email = decoded.get("email")
-        if not email:
+        if not email or is_oidc_internal_email(email):
             return None
         return {
             "provider": "apple",
