@@ -32,9 +32,10 @@ from app.access import (
     provision_workspace,
     reconcile_memberships,
     resolve_current_user,
+    session_binding_valid,
 )
 from app.database import get_db
-from app.firebase_auth import verify_identity_token
+from app.firebase_auth import verify_identity_claims
 from app.models import (
     ChannelHumanMember,
     EventRecord,
@@ -50,16 +51,6 @@ from app.routers.network import _extract_bearer
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1", tags=["Account"])
-
-
-def _authed_email(authorization: Optional[str]) -> Optional[str]:
-    """Resolve the calling user's normalized email from the identity bearer,
-    or None if absent/invalid."""
-    bearer = _extract_bearer(authorization)
-    if not bearer:
-        return None
-    email = verify_identity_token(bearer)
-    return email.strip().lower() if email else None
 
 
 @router.get("/account/workspaces")
@@ -250,11 +241,11 @@ def delete_account(
     if not bearer:
         return json_response(ResponseCode.UNAUTHORIZED, "Missing identity token")
 
-    email = verify_identity_token(bearer)
-    if not email:
+    claims = verify_identity_claims(bearer)
+    if not claims or not session_binding_valid(db, claims):
         return json_response(ResponseCode.UNAUTHORIZED, "Invalid identity token")
 
-    email_lower = email.strip().lower()
+    email_lower = claims["email"].strip().lower()
 
     collaborators_deleted = db.query(WorkspaceCollaborator).filter(
         WorkspaceCollaborator.email == email_lower

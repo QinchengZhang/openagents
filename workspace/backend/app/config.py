@@ -20,6 +20,11 @@ class Config:
     # Auth mode: "workspace_token" (self-hosted) or "firebase" (hosted)
     AUTH_MODE: str = os.environ.get("AUTH_MODE", "workspace_token")
 
+    # A configured issuer selects self-hosted OIDC for human sign-in.
+    OIDC_ISSUER: str = os.environ.get("OIDC_ISSUER", "").strip()
+    OIDC_CLIENT_ID: str = os.environ.get("OIDC_CLIENT_ID", "").strip()
+    OIDC_CLIENT_SECRET: str = os.environ.get("OIDC_CLIENT_SECRET", "")
+
     # Firebase (used for user login on workspace.openagents.org).
     #
     # Intentionally empty by default. A project id is all _init_firebase() needs

@@ -1,0 +1,26 @@
+{
+  "realm": "openagents",
+  "enabled": true,
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "clients": [
+    {
+      "clientId": "openagents-workspace",
+      "name": "OpenAgents Workspace",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "fullScopeAllowed": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${OIDC_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["${FRONTEND_BASE_URL}/auth/oidc/callback"],
+      "attributes": {"pkce.code.challenge.method": "S256"},
+      "defaultClientScopes": ["email", "profile"]
+    }
+  ]
+}

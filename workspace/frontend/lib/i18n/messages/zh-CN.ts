@@ -1924,6 +1924,14 @@ export const messages: Messages = {
     backToHome: '返回 OpenAgents 首页',
   },
 
+  oidc: {
+    signIn: 'SSO 登录',
+    claimWorkspace: '认领现有工作区',
+    claimAs: '输入工作区令牌，将 {email} 设为该工作区的所有者。',
+    claiming: '正在认领工作区…',
+    claimFailed: '认领失败，请检查工作区令牌、当前登录账号以及工作区归属。',
+    loginFailed: '无法连接到身份服务，请重试。',
+  },
   auth: {
     signInTitle: '登录 OpenAgents',
     signInBody: '登录后即可查看你的工作区。',

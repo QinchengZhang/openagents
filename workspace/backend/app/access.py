@@ -42,7 +42,7 @@ from sqlalchemy.orm import Session as SqlaSession
 
 from app.firebase_auth import verify_identity_claims
 from app.request_auth import request_cached
-from app.models import Node, User, Workspace, WorkspaceCollaborator, WorkspaceMembership
+from app.models import Node, OidcIdentity, User, Workspace, WorkspaceCollaborator, WorkspaceMembership
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +166,21 @@ def get_or_create_user(db: Session, claims: dict) -> Optional[User]:
     return user
 
 
+@request_cached(database=True)
+def bound_oidc_user(db: Session, user_id: str, issuer: str, subject: str, email: str) -> Optional[User]:
+    return db.scalar(select(User).join(OidcIdentity, OidcIdentity.user_id == User.id).where(
+        User.id == user_id, User.email == email,
+        OidcIdentity.issuer == issuer, OidcIdentity.subject == subject,
+    ))
+
+
+def session_binding_valid(db: Session, claims: dict) -> bool:
+    if not claims.get("user_id"):
+        return True
+    return bound_oidc_user(db, claims["user_id"], claims.get("oidc_issuer"),
+                           claims.get("oidc_subject"), claims["email"]) is not None
+
+
 def resolve_current_user(db: Session, authorization: Optional[str]) -> Optional[User]:
     """Verify the bearer and return the (created/refreshed) User, or None."""
     bearer = extract_bearer(authorization)
@@ -174,6 +189,9 @@ def resolve_current_user(db: Session, authorization: Optional[str]) -> Optional[
     claims = verify_identity_claims(bearer)
     if not claims:
         return None
+    if claims.get("user_id"):
+        return bound_oidc_user(db, claims["user_id"], claims.get("oidc_issuer"),
+                               claims.get("oidc_subject"), claims["email"])
     return get_or_create_user(db, claims)
 
 
@@ -354,7 +372,7 @@ def resolve_user_role(db: Session, workspace: Workspace, authorization: Optional
     if not bearer:
         return None
     claims = verify_identity_claims(bearer)
-    if not claims:
+    if not claims or not session_binding_valid(db, claims):
         return None
     email = (claims.get("email") or "").strip().lower()
     if not email:

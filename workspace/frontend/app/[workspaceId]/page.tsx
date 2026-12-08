@@ -10,6 +10,7 @@ import { useSearchParams } from 'next/navigation';
 import { WorkspaceProvider, useWorkspace } from '@/lib/workspace-context';
 import { LayoutProvider } from '@/components/layout/layout-context';
 import { Wrapper } from '@/components/layout/wrapper';
+import { SELF_HOSTED_OIDC } from '@/lib/oidc-mode';
 import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
 import { goToCentralLogin, redirectToLogin } from '@/lib/auth-redirects';
 import { LogIn } from 'lucide-react';
@@ -103,7 +104,7 @@ function BearerWorkspace({ workspaceId, idToken }: { workspaceId: string; idToke
           // The account lookup refreshes verified profile defaults. A shell
           // restored from a cached token may already have read an older roster.
           window.dispatchEvent(new Event('workspace-profile-updated'));
-          setWorkspaceCookie(match.slug || workspaceId, match.token || '');
+          if (!SELF_HOSTED_OIDC) setWorkspaceCookie(match.slug || workspaceId, match.token || '');
           rememberWorkspaceToken(workspaceId, idToken, match.token || '');
           const token = match.token || '';
           setState((previous) => previous.kind === 'ok' && previous.token === token
@@ -174,7 +175,7 @@ function BearerWorkspace({ workspaceId, idToken }: { workspaceId: string; idToke
 function WorkspaceContent({ workspaceId }: { workspaceId: string }) {
   const t = useT();
   const searchParams = useSearchParams();
-  const urlToken = searchParams.get('token');
+  const urlToken = SELF_HOSTED_OIDC ? null : searchParams.get('token');
   const [saved, setSaved] = useState<{ slug: string; token: string } | null>(null);
   const [cookieResolved, setCookieResolved] = useState(false);
   const [rejected, setRejected] = useState(false);

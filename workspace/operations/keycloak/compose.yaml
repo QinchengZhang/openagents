@@ -1,0 +1,39 @@
+name: openagents-keycloak
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: keycloak
+      POSTGRES_DB: keycloak
+      POSTGRES_PASSWORD: ${KC_DB_PASSWORD:?Set the Keycloak database password}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - keycloak-db:/var/lib/postgresql/data
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    ports:
+      - "127.0.0.1:18081:8080"
+    environment:
+      KC_HOSTNAME: http://127.0.0.1:18081
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:?Set the Keycloak database password}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?Set the Keycloak administrator password}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?Set the OpenAgents client secret}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:?Set the browser origin of the OpenAgents web app}
+    volumes:
+      - ./openagents-realm.json:/opt/keycloak/data/import/openagents-realm.json:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  keycloak-db:

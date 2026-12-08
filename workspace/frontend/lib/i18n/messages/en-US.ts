@@ -1952,6 +1952,14 @@ export const messages = {
   },
 
   /** Sign-in gate on the home page, the login callback and the desktop sign-in landing. */
+  oidc: {
+    signIn: 'Sign in with SSO',
+    claimWorkspace: 'Claim an existing workspace',
+    claimAs: 'Enter the workspace token to make {email} its owner.',
+    claiming: 'Claiming workspace…',
+    claimFailed: 'Could not claim this workspace. Check the token, account and current ownership.',
+    loginFailed: 'Could not reach the sign-in provider. Try again.',
+  },
   auth: {
     signInTitle: 'Sign in to OpenAgents',
     signInBody: 'Sign in to see your workspaces.',

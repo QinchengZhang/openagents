@@ -1,3 +1,4 @@
+import { SELF_HOSTED_OIDC } from './oidc-mode';
 import { desktopHost } from './desktop-host';
 
 // Central auth redirects for the workspace app.
@@ -17,7 +18,7 @@ const CENTRAL = 'https://openagents.org';
 const INLINE_LOGIN = process.env.NEXT_PUBLIC_INLINE_LOGIN === '1';
 
 function isLocalhost(): boolean {
-  if (INLINE_LOGIN) return true;
+  if (SELF_HOSTED_OIDC || INLINE_LOGIN) return true;
   return typeof window !== 'undefined' && window.location.hostname === 'localhost';
 }
 
@@ -28,6 +29,7 @@ function isLocalhost(): boolean {
  */
 export function goToCentralLogin(fallbackSignIn?: () => void, options?: { forceCentral?: boolean }): void {
   if (typeof window === 'undefined') return;
+  if (SELF_HOSTED_OIDC) { redirectToLogin(); return; }
   const host = desktopHost();
   if (host) { host.signIn(); return; }
   if (isLocalhost() && !options?.forceCentral) {

@@ -1,4 +1,6 @@
 'use client';
+import { SELF_HOSTED_OIDC } from '@/lib/oidc-mode';
+import { redirect } from 'next/navigation';
 
 import { useEffect, useState } from 'react';
 
@@ -127,5 +129,6 @@ function returnUrl(handoff: DesktopHandoff): string {
 }
 
 export default function DesktopAuthPage() {
+  if (SELF_HOSTED_OIDC) redirect('/login');
   return <DesktopAuth />;
 }

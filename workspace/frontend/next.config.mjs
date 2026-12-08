@@ -1,3 +1,12 @@
+const hostedApi = 'https://workspace-endpoint.openagents.org';
+const publicApi = process.env.NEXT_PUBLIC_API_URL;
+if (process.env.NEXT_PUBLIC_SELF_HOSTED_OIDC === '1' &&
+    (!publicApi || !/^https?:\/\//.test(publicApi) || new URL(publicApi).origin === hostedApi)) {
+  throw new Error('Set NEXT_PUBLIC_API_URL to the absolute URL of your self-hosted API for OIDC');
+}
+const workspaceApi = process.env.WORKSPACE_DEV_API_TARGET ||
+  (process.env.NEXT_PUBLIC_SELF_HOSTED_OIDC === '1' ? publicApi : hostedApi);
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
@@ -30,7 +39,7 @@ const nextConfig = {
     return [
       {
         source: '/wsapi/:path*',
-        destination: `${process.env.WORKSPACE_DEV_API_TARGET || 'https://workspace-endpoint.openagents.org'}/:path*`,
+        destination: `${workspaceApi}/:path*`,
       },
     ];
   },

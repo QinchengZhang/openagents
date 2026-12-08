@@ -13,6 +13,7 @@ Call `verify_identity_token()` for the provider-agnostic path; the
 that already know which provider issued the token.
 """
 
+import hmac
 import json
 import logging
 import secrets
@@ -93,7 +94,7 @@ def _init_firebase() -> bool:
 @request_cached
 def _verified_firebase_token(token: str) -> Optional[dict]:
     """One SDK verification supplies both email and the other identity claims."""
-    if not _init_firebase():
+    if config.OIDC_ISSUER or not _init_firebase():
         logger.warning("firebase_auth: Firebase not initialized, cannot verify token")
         return None
     try:
@@ -117,6 +118,8 @@ def verify_firebase_token(token: str) -> Optional[str]:
 def _apple_client_ids() -> list:
     """Allowed `aud` values for Apple identity tokens (native bundle id + any
     Services IDs), parsed from the comma-separated APPLE_CLIENT_IDS config."""
+    if config.OIDC_ISSUER:
+        return []
     return [c.strip() for c in config.APPLE_CLIENT_IDS.split(",") if c.strip()]
 
 
@@ -201,6 +204,14 @@ def workspace_session_enabled() -> bool:
     return bool(config.WORKSPACE_SESSION_SECRET)
 
 
+def _session_signing_key():
+    # Isolate sessions issued before an operator switched identity providers.
+    if config.OIDC_ISSUER:
+        context = ("openagents/workspace-session/" + config.OIDC_ISSUER).encode()
+        return hmac.digest(config.WORKSPACE_SESSION_SECRET.encode(), context, "sha256")
+    return config.WORKSPACE_SESSION_SECRET
+
+
 def exchange_custom_token(custom_token: str) -> Optional[dict]:
     """Exchange a Firebase custom token for verified identity claims.
 
@@ -211,7 +222,7 @@ def exchange_custom_token(custom_token: str) -> Optional[dict]:
     ({"provider", "email", "firebase_uid", "display_name"}) or None on any
     failure. Never raises.
     """
-    if not custom_token or not config.FIREBASE_WEB_API_KEY:
+    if config.OIDC_ISSUER or not custom_token or not config.FIREBASE_WEB_API_KEY:
         return None
     try:
         import httpx
@@ -266,20 +277,23 @@ def mint_workspace_session(claims: dict, auth_time: Optional[int] = None, ttl_se
     exp = now + (ttl_seconds if ttl_seconds else max(1, config.WORKSPACE_SESSION_TTL_DAYS) * 86400)
     payload = {
         "iss": _SESSION_ISSUER,
-        "sub": claims.get("firebase_uid") or claims["email"],
+        "sub": claims.get("user_id") or claims.get("firebase_uid") or claims["email"],
         "email": claims["email"],
         "iat": now,
         "exp": exp,
         "auth_time": auth_time if auth_time is not None else now,
         "jti": secrets.token_urlsafe(16),
     }
+    if claims.get("user_id"):
+        for field in ("user_id", "oidc_issuer", "oidc_subject"):
+            payload[field] = claims[field]
     if claims.get("firebase_uid"):
         payload["firebase_uid"] = claims["firebase_uid"]
     if claims.get("display_name"):
         payload["name"] = claims["display_name"]
     if claims.get("email_verified"):
         payload["email_verified"] = True
-    token = jwt.encode(payload, config.WORKSPACE_SESSION_SECRET, algorithm=_SESSION_ALG)
+    token = jwt.encode(payload, _session_signing_key(), algorithm=_SESSION_ALG)
     return token, exp
 
 
@@ -301,7 +315,7 @@ def renew_workspace_session(token: str) -> Optional[tuple]:
 
         decoded = jwt.decode(
             token,
-            config.WORKSPACE_SESSION_SECRET,
+            _session_signing_key(),
             algorithms=[_SESSION_ALG],
             issuer=_SESSION_ISSUER,
             options={"require": ["exp", "iss", "email"]},
@@ -328,6 +342,9 @@ def renew_workspace_session(token: str) -> Optional[tuple]:
         "display_name": decoded.get("name"),
         "email_verified": decoded.get("email_verified") is True,
     }
+    if decoded.get("user_id"):
+        for field in ("user_id", "oidc_issuer", "oidc_subject"):
+            claims[field] = decoded.get(field)
     new_token, exp = mint_workspace_session(claims, auth_time=auth_time)
     return new_token, exp, claims
 
@@ -360,7 +377,7 @@ def verify_workspace_session(token: str) -> Optional[dict]:
 
         decoded = jwt.decode(
             token,
-            config.WORKSPACE_SESSION_SECRET,
+            _session_signing_key(),
             algorithms=[_SESSION_ALG],
             issuer=_SESSION_ISSUER,
             options={"require": ["exp", "iss", "email"]},
@@ -371,13 +388,17 @@ def verify_workspace_session(token: str) -> Optional[dict]:
     email = (decoded.get("email") or "").strip().lower()
     if not email:
         return None
-    return {
+    identity = {
         "provider": "workspace_session",
         "email": email,
         "firebase_uid": decoded.get("firebase_uid"),
         "display_name": decoded.get("name"),
         "email_verified": decoded.get("email_verified") is True,
     }
+    if decoded.get("user_id"):
+        for field in ("user_id", "oidc_issuer", "oidc_subject"):
+            identity[field] = decoded.get(field)
+    return identity
 
 
 def verify_identity_token(token: str) -> Optional[str]:

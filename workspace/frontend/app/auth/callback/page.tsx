@@ -1,4 +1,6 @@
 'use client';
+import { SELF_HOSTED_OIDC } from '@/lib/oidc-mode';
+import { redirect } from 'next/navigation';
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -217,5 +219,6 @@ function AuthCallback() {
 }
 
 export default function AuthCallbackPage() {
+  if (SELF_HOSTED_OIDC) redirect('/login');
   return <AuthCallback />;
 }

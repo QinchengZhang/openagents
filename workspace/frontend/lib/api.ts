@@ -352,6 +352,8 @@ class WorkspaceApi {
       authHeaders['X-Workspace-Token'] = this.token;
     }
     const sentBearer = this.bearerToken;
+    const sentWorkspace = this.workspaceId;
+    const sentToken = this.token;
     if (sentBearer) {
       authHeaders['Authorization'] = `Bearer ${sentBearer}`;
     }
@@ -370,9 +372,11 @@ class WorkspaceApi {
     // An identity the server could not verify (usually expired) is rejected
     // outright since Workspace v1.1 — the workspace token no longer covers
     // for it. Refresh it once and retry; a second 401 is a real denial.
-    if (res.status === 401 && sentBearer && !retried) {
+    const sameWorkspace = () => this.workspaceId === sentWorkspace && this.token === sentToken;
+    if (res.status === 401 && sentBearer && !retried && sameWorkspace() && this.bearerToken === sentBearer) {
       const fresh = await this.refreshBearer();
-      if (fresh && fresh !== sentBearer) {
+      if (fresh && fresh !== sentBearer && sameWorkspace() &&
+          (this.bearerToken === sentBearer || this.bearerToken === fresh)) {
         this.bearerToken = fresh;
         return this.request<T>(path, options, true);
       }

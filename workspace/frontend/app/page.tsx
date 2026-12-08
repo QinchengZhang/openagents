@@ -1,5 +1,8 @@
 'use client';
 
+import LoginPage from './login/page';
+import { SELF_HOSTED_OIDC } from '@/lib/oidc-mode';
+import { goToCentralLogout } from '@/lib/auth-redirects';
 import { SelfHostedEntry } from '@/components/self-hosted-entry';
 import { desktopHost, hintTabTitle } from '@/lib/desktop-host';
 
@@ -237,7 +240,7 @@ function MembershipHome({
 }: {
   idToken: string;
   userEmail: string;
-  onSignOut: () => void;
+  onSignOut: () => Promise<void>;
 }) {
   const router = useRouter();
   const t = useT();
@@ -333,7 +336,7 @@ function MembershipHome({
   // phone). So do users invited to one workspace whose own is still the empty
   // one we created. See lib/first-workspace for the rules; the workspace then
   // says why it opened.
-  const target = loading ? null : landingTarget(workspaces);
+  const target = loading || SELF_HOSTED_OIDC ? null : landingTarget(workspaces);
   const firstWorkspace = target?.workspace ?? null;
   const willAutoEnter = target !== null;
   const autoEnteredRef = useRef(false);
@@ -367,17 +370,7 @@ function MembershipHome({
       destructive: true,
     });
     if (!ok) return;
-    try {
-      await onSignOut();
-    } catch {
-      /* already signed out */
-    }
-    // Also end the central openagents.org session — otherwise the login
-    // redirect immediately re-authenticates and bounces back here. On localhost
-    // there's no central login, so just fall through to the inline sign-in gate.
-    if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && !desktopHost()) {
-      window.location.href = 'https://openagents.org/logout';
-    }
+    await goToCentralLogout(onSignOut);
   };
 
   // The launcher's title-bar Sign out lands here, to ask with the same dialog.
@@ -420,7 +413,7 @@ function MembershipHome({
       <header className="sticky top-0 z-10 border-b-2 border-black bg-white/85 backdrop-blur-sm">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
           <a
-            href="https://openagents.org"
+            href={SELF_HOSTED_OIDC ? "/" : "https://openagents.org"}
             className="flex items-center gap-2.5 rounded-md transition-transform hover:-translate-y-0.5 focus:outline-none"
             title={t('dashboard.backToHome')}
           >
@@ -477,6 +470,10 @@ function MembershipHome({
             </button>
           </div>
         )}
+
+        {SELF_HOSTED_OIDC && <a href="/claim" className="mb-6 inline-flex rounded-md border-2 border-black bg-white px-4 py-2.5 text-sm font-bold hover:bg-neutral-100">
+          {t('oidc.claimWorkspace')}
+        </a>}
 
         {showCreate && (
           <div
@@ -602,7 +599,7 @@ export default function HomePage() {
 
   // On the OpenAgents-hosted app, `/` is the enforced-login Membership Home.
   if (oa.isOpenAgentsDomain) {
-    if (!oa.user || !oa.idToken) return <SignInGate signIn={oa.signIn} />;
+    if (!oa.user || !oa.idToken) return SELF_HOSTED_OIDC ? <LoginPage /> : <SignInGate signIn={oa.signIn} />;
     return <MembershipHome idToken={oa.idToken} userEmail={oa.user.email} onSignOut={oa.signOut} />;
   }
 

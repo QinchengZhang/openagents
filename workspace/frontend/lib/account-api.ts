@@ -45,6 +45,14 @@ export function listAccountWorkspaces(idToken: string, signal?: AbortSignal): Pr
   return bearerFetch<AccountWorkspace[]>('/v1/account/workspaces', idToken, { signal });
 }
 
+/** Explicitly bind an existing, ownerless workspace to the signed-in account. */
+export function claimWorkspace(slug: string, idToken: string, token: string) {
+  return bearerFetch(`/v1/workspaces/${encodeURIComponent(slug)}/claim`, idToken, {
+    method: 'POST',
+    headers: { 'X-Workspace-Token': token },
+  });
+}
+
 /** Email the caller a "finish setup on your computer" link for a workspace —
     the async bridge for phone users who can't install the launcher here. */
 export function sendSetupEmail(idToken: string, workspaceIdOrSlug: string): Promise<{ emailSent: boolean }> {

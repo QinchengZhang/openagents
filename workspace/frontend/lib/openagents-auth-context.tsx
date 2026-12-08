@@ -1,10 +1,12 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { SELF_HOSTED_OIDC } from './oidc-mode';
+import { beginOidcLogin } from './oidc-login';
 import { desktopHost } from './desktop-host';
 import { workspaceApi } from './api';
 import {
-  clearWorkspaceSession, loadWorkspaceSession, renewWorkspaceSession, sessionNeedsRenewal, type WorkspaceSession,
+  clearWorkspaceSession, loadWorkspaceSession, renewWorkspaceSession, sessionNeedsRenewal, updateOidcWorkspaceSession, watchOidcWorkspaceSession, type WorkspaceSession,
 } from './workspace-session';
 
 /** How often a page on a workspace session checks whether to renew it. */
@@ -58,11 +60,17 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
   // path). Firebase renews its own tokens; this one is renewed below.
   const [session, setSession] = useState<WorkspaceSession | null>(null);
   const sessionRef = useRef<WorkspaceSession | null>(null);
-  sessionRef.current = session;
+  const applySession = useCallback((next: WorkspaceSession | null) => {
+    sessionRef.current = next;
+    setSession(next);
+    setUser(next ? { email: next.email, displayName: next.displayName || next.email, photoURL: null } : null);
+    setIdToken(next?.token ?? null);
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
     const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
-    const isDomain = OPENAGENTS_HOSTNAMES.includes(hostname);
+    const isDomain = SELF_HOSTED_OIDC || OPENAGENTS_HOSTNAMES.includes(hostname);
     setIsOpenAgentsDomain(isDomain);
 
     if (!isDomain) {
@@ -74,18 +82,21 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
     // is authoritative on its own: restore it immediately, without waiting on
     // — or being overridden by — Firebase, which may be unreachable.
     const stored = loadWorkspaceSession();
-    if (stored) {
-      setUser({
-        email: stored.email,
-        displayName: stored.displayName || stored.email,
-        photoURL: null,
+    if (SELF_HOSTED_OIDC) {
+      applySession(stored);
+      return watchOidcWorkspaceSession(() => {
+        const next = loadWorkspaceSession();
+        if (next?.oidcLoginId && next.oidcLoginId === sessionRef.current?.oidcLoginId) {
+          applySession(next);
+          return;
+        }
+        // An account switch or logout must discard account-scoped caches and connections.
+        workspaceApi.configure('', '');
+        applySession(null);
+        window.location.reload();
       });
-      setIdToken(stored.token);
-      setSession(stored);
-      setLoading(false);
-      return;
     }
-
+    if (stored) { applySession(stored); return; }
     if (desktopHost()) { setLoading(false); return; }
 
     // Dynamically import firebase to avoid loading it on non-openagents domains
@@ -160,7 +171,7 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
       if (onVisible) document.removeEventListener('visibilitychange', onVisible);
       workspaceApi.setBearerRefresher(null);
     };
-  }, []);
+  }, [applySession]);
 
   // In the desktop app the launcher owns the session and pushes renewals here;
   // the page never decides on its own that the account has ended.
@@ -184,16 +195,9 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
       if (!current) return Promise.resolve(null);
       inFlight ??= renewWorkspaceSession(current)
         .then((next) => {
-          if (stopped) return null;
-          if (!next) {
-            setSession(null);
-            setUser(null);
-            setIdToken(null);
-            return null;
-          }
-          setSession(next);
-          setIdToken(next.token);
-          return next.token;
+          if (stopped || sessionRef.current?.token !== current.token) return null;
+          applySession(next);
+          return next?.token ?? null;
         })
         // Offline or the server is down: keep the session and try again later.
         .catch(() => null)
@@ -215,9 +219,10 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
       document.removeEventListener('visibilitychange', onVisible);
       workspaceApi.clearBearerRefresher(renew);
     };
-  }, [hasSession]);
+  }, [hasSession, applySession]);
 
   const signIn = useCallback(async () => {
+    if (SELF_HOSTED_OIDC) return beginOidcLogin();
     const host = desktopHost();
     if (host) { host.signIn(); return; }
     const { signInWithGoogle, getIdToken, getFreshIdToken, getResolvedEmail } = await import('./firebase');
@@ -228,6 +233,7 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
     // A successful account switch supersedes a stored workspace session too.
     // That restore path skips Firebase's listener, so install its refresher here.
     clearWorkspaceSession();
+    sessionRef.current = null;
     setSession(null);
     workspaceApi.setBearerRefresher(async () => {
       const fresh = await getFreshIdToken(true);
@@ -244,32 +250,22 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
     // which this popup sign-in also triggers.
   }, []);
 
-  const adoptWorkspaceSession = useCallback((session: WorkspaceSession) => {
-    setUser({
-      email: session.email,
-      displayName: session.displayName || session.email,
-      photoURL: null,
-    });
-    setIdToken(session.token);
-    setSession(session);
-    setLoading(false);
-  }, []);
-
   const signOut = useCallback(async () => {
-    // Drop the workspace session first so a Firebase failure (Google
-    // unreachable) can't leave the user signed in.
+    applySession(null);
+    if (SELF_HOSTED_OIDC) {
+      workspaceApi.configure('', '');
+      await updateOidcWorkspaceSession(null);
+      return;
+    }
     clearWorkspaceSession();
-    setSession(null);
-    setUser(null);
-    setIdToken(null);
     const host = desktopHost();
     if (host) { host.signOut(); return; }
     const { signOutUser } = await import('./firebase');
     await signOutUser();
-  }, []);
+  }, [applySession]);
 
   return (
-    <OpenAgentsAuthContext.Provider value={{ user, idToken, loading, isOpenAgentsDomain, signIn, signOut, adoptWorkspaceSession }}>
+    <OpenAgentsAuthContext.Provider value={{ user, idToken, loading, isOpenAgentsDomain, signIn, signOut, adoptWorkspaceSession: applySession }}>
       {children}
     </OpenAgentsAuthContext.Provider>
   );

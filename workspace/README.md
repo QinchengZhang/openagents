@@ -82,6 +82,10 @@ GitHub's rate limit for the GitHub-username suggestion shown to GitHub accounts
 (without it, GitHub's unauthenticated API is used and suggestions fall back to
 the display name when it is limited).
 
+### Self-hosted account login
+
+Enable [OpenID Connect login](docs/self-hosted-oidc.md) to sign in with Keycloak or an existing OIDC provider and claim a token-created workspace. The [Keycloak example](operations/keycloak/) includes a client and realm for local verification.
+
 ### Desktop app Workspace updates
 
 The desktop launcher ships the Workspace front end inside its installer, and on

@@ -1,3 +1,4 @@
+import { SELF_HOSTED_OIDC } from './oidc-mode';
 import { getApiBaseUrl } from '@/lib/api-base';
 // Workspace-issued login session — the Google-free path into the workspace.
 //
@@ -11,10 +12,13 @@ import { getApiBaseUrl } from '@/lib/api-base';
 // the `Authorization: Bearer` value, and the backend accepts it as an identity.
 
 const API_URL = getApiBaseUrl();
-const STORAGE_KEY = 'oa_workspace_session';
+const STORAGE_KEY = SELF_HOSTED_OIDC ? 'oa_oidc_workspace_session' : 'oa_workspace_session';
+const OIDC_SIGNED_OUT = 'oa_oidc_signed_out';
 
 export interface WorkspaceSession {
   token: string;
+  /** Stays stable across renewals of one OIDC browser sign-in. */
+  oidcLoginId?: string;
   email: string;
   displayName: string | null;
   /** Unix seconds. */
@@ -28,6 +32,12 @@ export async function exchangeHandoffToken(customToken: string): Promise<Workspa
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ custom_token: customToken }),
   });
+  const session = await readSessionResponse(res);
+  saveWorkspaceSession(session);
+  return session;
+}
+
+export async function readSessionResponse(res: Response): Promise<WorkspaceSession> {
   const json = await res.json().catch(() => null);
   if (!res.ok || !json?.data?.session_token) {
     throw new Error(json?.message || `Sign-in failed (${res.status})`);
@@ -38,7 +48,6 @@ export async function exchangeHandoffToken(customToken: string): Promise<Workspa
     displayName: json.data.display_name ?? null,
     expiresAt: Math.floor(new Date(json.data.expires_at).getTime() / 1000),
   };
-  saveWorkspaceSession(session);
   return session;
 }
 
@@ -50,24 +59,55 @@ export function saveWorkspaceSession(session: WorkspaceSession): void {
   }
 }
 
-/** The stored session, or null if absent, malformed, or within a minute of expiry. */
-export function loadWorkspaceSession(): WorkspaceSession | null {
+function readStoredSession(): WorkspaceSession | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as WorkspaceSession;
-    if (!s?.token || !s?.email || typeof s.expiresAt !== 'number') {
-      clearWorkspaceSession();
-      return null;
-    }
-    if (s.expiresAt - 60 < Date.now() / 1000) {
-      clearWorkspaceSession();
-      return null;
-    }
-    return s;
+    return s?.token && s.email && Number.isFinite(s.expiresAt) ? s : null;
   } catch {
     return null;
   }
+}
+
+/** The stored session, or null if absent, malformed, or within a minute of expiry. */
+export function loadWorkspaceSession(): WorkspaceSession | null {
+  const s = readStoredSession();
+  if (s && s.expiresAt - 60 >= Date.now() / 1000) return s;
+  if (!SELF_HOSTED_OIDC) clearWorkspaceSession();
+  return null;
+}
+
+/** Serialize sign-in, sign-out, and renewal across tabs. A late renewal can
+ * only replace or invalidate the exact credential that it sent to the API. */
+export async function updateOidcWorkspaceSession(next: WorkspaceSession | null, source?: WorkspaceSession): Promise<boolean> {
+  const update = () => {
+    if (source) {
+      const stored = readStoredSession();
+      if (stored?.token !== source.token || stored.oidcLoginId !== source.oidcLoginId) return false;
+    }
+    if (next) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    else localStorage.removeItem(STORAGE_KEY);
+    if (!source) {
+      if (next) localStorage.removeItem(OIDC_SIGNED_OUT);
+      else localStorage.setItem(OIDC_SIGNED_OUT, '1');
+    }
+    return true;
+  };
+  return navigator.locks ? navigator.locks.request(STORAGE_KEY, update) : update();
+}
+
+export function oidcRequiresFreshLogin(): boolean {
+  return localStorage.getItem(OIDC_SIGNED_OUT) === '1';
+}
+
+/** Other documents receive storage events on sign-in, renewal, logout, and origin-wide clear. */
+export function watchOidcWorkspaceSession(onChange: () => void): () => void {
+  const changed = (event: StorageEvent) => {
+    if (event.storageArea === localStorage && (event.key === null || event.key === STORAGE_KEY)) onChange();
+  };
+  window.addEventListener('storage', changed);
+  return () => window.removeEventListener('storage', changed);
 }
 
 export function clearWorkspaceSession(): void {
@@ -101,16 +141,21 @@ export async function renewWorkspaceSession(session: WorkspaceSession): Promise<
   });
   const json = await res.json().catch(() => null);
   if (res.status === 401 || res.status === 403) {
-    clearWorkspaceSession();
+    if (SELF_HOSTED_OIDC) {
+      if (!await updateOidcWorkspaceSession(null, session)) throw new Error('Session changed during renewal');
+    } else clearWorkspaceSession();
     return null;
   }
   if (!res.ok || !json?.data?.session_token) throw new Error(`Session renewal failed (${res.status})`);
   const renewed: WorkspaceSession = {
+    ...(session.oidcLoginId && { oidcLoginId: session.oidcLoginId }),
     token: json.data.session_token,
     email: json.data.email || session.email,
     displayName: json.data.display_name ?? session.displayName,
     expiresAt: Math.floor(new Date(json.data.expires_at).getTime() / 1000),
   };
-  saveWorkspaceSession(renewed);
+  if (SELF_HOSTED_OIDC) {
+    if (!await updateOidcWorkspaceSession(renewed, session)) throw new Error('Session changed during renewal');
+  } else saveWorkspaceSession(renewed);
   return renewed;
 }

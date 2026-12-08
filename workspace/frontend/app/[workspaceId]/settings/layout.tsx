@@ -12,6 +12,7 @@ import { AdminSettingsContext, canAdminister, canAccessSettingsSection, type Adm
 import { SettingsNav } from '@/components/settings/settings-nav';
 import { workspaceApi } from '@/lib/api';
 import type { Workspace, WorkspaceMe } from '@/lib/types';
+import { SELF_HOSTED_OIDC } from '@/lib/oidc-mode';
 import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
 import { goToCentralLogin, redirectToLogin } from '@/lib/auth-redirects';
 import { roleLabel } from '@/lib/roles';
@@ -33,7 +34,7 @@ function SettingsShell({ workspaceId, children }: { workspaceId: string; childre
   const searchParams = useSearchParams();
   const { user, idToken, loading: authLoading, isOpenAgentsDomain, signIn } = useOpenAgentsAuth();
 
-  const urlToken = searchParams.get('token');
+  const urlToken = SELF_HOSTED_OIDC ? null : searchParams.get('token');
   const query = urlToken ? `?token=${encodeURIComponent(urlToken)}` : '';
 
   // ── Credential resolution: ?token= → oa_workspace cookie → account lookup ──
@@ -41,7 +42,7 @@ function SettingsShell({ workspaceId, children }: { workspaceId: string; childre
   const [token, setToken] = useState<string | null>(null);
   useEffect(() => {
     if (urlToken) { setToken(urlToken); return; }
-    const fromCookie = readWorkspaceCookie(workspaceId)?.token;
+    const fromCookie = SELF_HOSTED_OIDC ? null : readWorkspaceCookie(workspaceId)?.token;
     if (fromCookie) { setToken(fromCookie); return; }
     if (authLoading) return;
     if (idToken) {

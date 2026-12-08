@@ -73,6 +73,20 @@ describe('WorkspaceApi 401 handling', () => {
     expect(refresher).not.toHaveBeenCalled();
   });
 
+  it('does not replay a request under an account that switched while renewing', async () => {
+    const fetchMock = setup();
+    fetchMock.mockResolvedValueOnce(guard401());
+    let resolveRefresh!: (token: string) => void;
+    const refresher = vi.fn(() => new Promise<string>((resolve) => { resolveRefresh = resolve; }));
+    workspaceApi.setBearerRefresher(refresher);
+    const pending = workspaceApi.getWorkspace();
+    await vi.waitFor(() => expect(refresher).toHaveBeenCalledOnce());
+    workspaceApi.configure('ws-1', 'ws-token', 'other-account');
+    resolveRefresh('fresh-token');
+    await expect(pending).rejects.toBeInstanceOf(ApiError);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it('shares one refresh between requests that fail together', async () => {
     const fetchMock = setup();
     let calls = 0;

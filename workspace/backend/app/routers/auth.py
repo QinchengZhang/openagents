@@ -29,9 +29,13 @@ from datetime import datetime, timezone
 
 from typing import Optional
 
-from fastapi import APIRouter, Header
+from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, Field
 
+from sqlalchemy.orm import Session
+
+from app.access import session_binding_valid
+from app.database import get_db
 from app.firebase_auth import (
     exchange_custom_token,
     verify_apple_claims,
@@ -84,7 +88,7 @@ def create_session(body: SessionRequest):
 
 
 @router.post("/session/renew")
-def renew_session(authorization: Optional[str] = Header(None)):
+def renew_session(authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
     """Trade a still-valid workspace session for a fresh one.
 
     A session lasts WORKSPACE_SESSION_TTL_DAYS and nothing on a device can
@@ -111,7 +115,7 @@ def renew_session(authorization: Optional[str] = Header(None)):
     if authorization and authorization.lower().startswith("bearer "):
         bearer = authorization[7:].strip()
     renewed = renew_workspace_session(bearer) if bearer else None
-    if not renewed:
+    if not renewed or not session_binding_valid(db, renewed[2]):
         return json_response(
             ResponseCode.UNAUTHORIZED,
             "Session can no longer be renewed. Please sign in again.",

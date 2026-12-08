@@ -423,6 +423,15 @@ class User(Base):
     )
 
 
+class OidcIdentity(Base):
+    """A stable OIDC subject bound to one local human account."""
+    __tablename__ = "oidc_identities"
+
+    issuer = Column(Text, primary_key=True)
+    subject = Column(Text, primary_key=True)
+    user_id = Column(UUID(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
+
+
 class PublicProfile(Base):
     __tablename__ = "public_profiles"
 
